@@ -161,7 +161,7 @@ function audio(s, clean) {
             }
             if (++attempts < 100) return GLib.SOURCE_CONTINUE;
             wait = 0;
-            console.warn('Shell Refinements: volume indicators unavailable');
+            console.warn('GNOME Shell Refinements: volume indicators unavailable');
             return GLib.SOURCE_REMOVE;
         });
         clean.push(() => { if (wait) GLib.Source.remove(wait); });
@@ -208,7 +208,7 @@ export default class ShellRefinements extends Extension {
                 feature(settings,hooks,this);
                 this._clean.push(() => this._restore(hooks));
             } catch (err) {
-                console.error('Shell Refinements: '+feature.name,err);
+                console.error('GNOME Shell Refinements: '+feature.name,err);
                 this._restore(hooks);
             }
         }

@@ -987,7 +987,7 @@ class ShellRefinementsClipboardIndicator extends PanelMenu.Button {
 
         this.menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
         this._clearAction = this.menu.addAction('Clear unpinned items', () => this._clearHistory());
-        this.menu.addAction('Shell Refinements…', () => this._extension.openPreferences());
+        this.menu.addAction('GNOME Shell Refinements…', () => this._extension.openPreferences());
 
         this._updateTabVisibility();
 

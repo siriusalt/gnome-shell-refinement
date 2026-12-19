@@ -100,7 +100,7 @@ export function awake(s,clean,owner) {
         if(!wanted) release();
         else if(!cookie&&!pending){
             pending=true;
-            bus.call(sm,'/org/gnome/SessionManager',sm,'Inhibit',new GLib.Variant('(susu)',['Shell Refinements',0,'Keep Awake',12]),null,0,5000,null,(b,r)=>{
+            bus.call(sm,'/org/gnome/SessionManager',sm,'Inhibit',new GLib.Variant('(susu)',['GNOME Shell Refinements',0,'Keep Awake',12]),null,0,5000,null,(b,r)=>{
                 pending=false;
                 try { [cookie]=b.call_finish(r).deepUnpack();if(!alive||!wanted)release(); }
                 catch(e){if(alive){icon.visible=false;button.checked=false;button.subtitle='Unavailable';console.warn(e.message);}}

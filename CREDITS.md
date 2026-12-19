@@ -1,4 +1,4 @@
-# Shell Refinements 6
+# GNOME Shell Refinements 6
 GNOME Shell 51 · GPL-3.0-only for the combined package.
 
 * Appearance uses Just Perfection v38 by Javad Rahmatzadeh (GPL-3.0-only). The entry point is adapted to apply only selected options. The API clears completed signal IDs. The original style rules are included. https://gitlab.gnome.org/jrahmatzadeh/just-perfection

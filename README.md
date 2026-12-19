@@ -1,6 +1,6 @@
-# Shell Refinements
+# GNOME Shell Refinements
 
-Small changes to GNOME Shell 51 for everyday desktop use. Choose individual features in Extensions → Shell Refinements → Settings.
+Small changes to GNOME Shell 51 for everyday desktop use. Choose individual features in Extensions → GNOME Shell Refinements → Settings.
 
 - Switch panel menus with a click, set banner duration and customize Quick Settings.
 - Manage display layouts, keep the screen awake and tune touchpad scrolling per app. Touchpad controls require the separate Wayland Scroll Factor (wsf) utility.
