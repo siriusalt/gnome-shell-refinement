@@ -1,0 +1,48 @@
+<schemalist>
+ <schema id="org.gnome.shell.extensions.shell-refinements" path="/org/gnome/shell/extensions/shell-refinements/">
+  <key name="click-only" type="b"><default>true</default></key>
+  <key name="timed" type="b"><default>true</default></key>
+  <key name="seconds" type="i"><range min="2" max="10"/><default>3</default></key>
+  <key name="quiet" type="b"><default>true</default></key>
+  <key name="edge" type="b"><default>true</default></key>
+  <key name="pressure" type="i"><range min="20" max="400"/><default>150</default></key>
+  <key name="audio" type="b"><default>true</default></key>
+  <key name="inputs" type="as"><default>[]</default></key>
+  <key name="outputs" type="as"><default>[]</default></key>
+  <key name="hidden-inputs" type="as"><default>[]</default></key>
+  <key name="hidden-outputs" type="as"><default>[]</default></key>
+  <key name="awake-fullscreen" type="b"><default>false</default></key>
+  <key name="awake-media" type="b"><default>false</default></key>
+  <key name="auto-restore" type="b"><default>true</default></key>
+  <key name="awake-indicator" type="b"><default>true</default></key>
+  <key name="clipboard" type="b"><default>false</default></key>
+  <key name="enable-image-support" type="b"><default>true</default></key>
+  <key name="scroll" type="b"><default>false</default></key>
+  <key name="hide-access" type="b"><default>true</default></key>
+  <key name="hide-airplane" type="b"><default>true</default></key>
+  <key name="hide-backlight" type="b"><default>true</default></key>
+  <key name="hide-bell" type="b"><default>true</default></key>
+  <key name="desktop-start" type="b"><default>true</default></key>
+  <key name="custom-minutes" type="i"><range min="1" max="1440"/><default>45</default></key>
+  <key name="dash" type="i"><range min="0" max="64"/><default>56</default></key>
+  <key name="animation" type="i"><range min="0" max="14"/><default>4</default></key>
+  <key name="banner" type="i"><range min="0" max="5"/><default>2</default></key>
+  <key name="osd" type="i"><range min="0" max="9"/><default>3</default></key>
+  <key name="max-history-size" type="i"><range min="10" max="500"/><default>30</default></key>
+  <key name="layouts" type="s"><default>'{}'</default></key>
+  <key name="last-layout" type="s"><default>''</default></key>
+  <key name="confirmed-profile" type="s"><default>'{}'</default></key>
+  <key name="scroll-rules" type="s"><default>'{}'</default></key>
+  <key name="prefs-page" type="s"><default>''</default></key>
+  <key name="toggle-shortcut" type="as"><default>[]</default></key>
+  <key name="recent-emoji" type="as"><default>[]</default></key>
+  <key name="recent-kaomoji" type="as"><default>[]</default></key>
+  <key name="recent-symbols" type="as"><default>[]</default></key>
+  <key name="restore-apps" type="b"><default>false</default></key>
+  <key name="saved-apps" type="as"><default>[]</default></key>
+  <key name="block-background" type="b"><default>false</default></key>
+  <key name="background-exceptions" type="as"><default>[]</default></key>
+  <key name="previous-permissions" type="s"><default>'{}'</default></key>
+  <key name="permission-status" type="s"><default>''</default></key>
+ </schema>
+</schemalist>
