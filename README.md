@@ -4,9 +4,13 @@ An independent extension for GNOME Shell 51. Choose individual features in Exten
 
 - Switch panel menus with a click, set banner duration and customize Quick Settings.
 - Manage layouts for a laptop and one external monitor, keep the screen awake and tune touchpad scrolling per app. Touchpad controls require the separate Wayland Scroll Factor (wsf) utility.
-- Choose whether to reopen apps at sign-in. Restore saves app identifiers and asks before launching. Each app controls its own document recovery.
+- Choose whether to reopen apps at sign-in. Restore saves app identifiers and workspace positions and asks before launching. Each app controls its own document recovery.
 - Manage Flatpak background permissions with exceptions. These controls change portal permissions. They cannot guarantee that every background process exits.
 - Search copied text and images, pin items and insert emoji, kaomoji and symbols. Scroll down through emoji categories or switch to Recents for the last 32 distinct emoji.
+
+## Known issue
+
+Apps reopen after sign-in, but windows may all appear on a single workspace. Workspace placement is experimental.
 
 ## Install from source
 

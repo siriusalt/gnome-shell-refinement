@@ -210,7 +210,7 @@ export default class ShellRefinementsPreferences extends ExtensionPreferences {
             login,
             'restore-apps',
             'Ask to reopen apps at sign-in',
-            'Remember open apps by name and offer to reopen them after a restart or logout. Apps handle their own documents and tabs.',
+            'Remember apps and their workspaces and offer to reopen them at sign-in. Apps handle their own documents and tabs.',
         );
         const bg = group(
             tools,

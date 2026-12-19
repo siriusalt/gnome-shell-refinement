@@ -40,6 +40,7 @@
   <key name="recent-symbols" type="as"><default>[]</default></key>
   <key name="restore-apps" type="b"><default>false</default></key>
   <key name="saved-apps" type="as"><default>[]</default></key>
+  <key name="saved-workspaces" type="a{sai}"><default>{}</default></key>
   <key name="block-background" type="b"><default>false</default></key>
   <key name="background-exceptions" type="as"><default>[]</default></key>
   <key name="previous-permissions" type="s"><default>'{}'</default></key>
