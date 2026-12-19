@@ -1,5 +1,5 @@
 {
-  "url": "https://github.com/siriusalt/shell-refinements",
+  "url": "https://github.com/siriusalt/gnome-shell-refinement",
   "uuid": "shell-refinements@shell-refinements",
   "name": "GNOME Shell Refinements",
   "description": "Customize menus, notifications, displays and touchpad scrolling. Reopen apps at sign-in and manage Flatpak background permissions. Optional clipboard history reads and stores copied text and images locally and includes a searchable emoji picker.",
