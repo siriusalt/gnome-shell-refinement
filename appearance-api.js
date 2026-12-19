@@ -19,22 +19,6 @@ const XY_POSITION = {
     CENTER_END: 8,
 };
 
-const PANEL_POSITION = {
-    TOP: 0,
-    BOTTOM: 1,
-};
-
-const PANEL_BOX_POSITION = {
-    CENTER: 0,
-    RIGHT: 1,
-    LEFT: 2,
-};
-
-const PANEL_HIDE_MODE = {
-    ALL: 0,
-    DESKTOP: 1,
-};
-
 const SHELL_STATUS = {
     NONE: 0,
     OVERVIEW: 1,
@@ -46,50 +30,22 @@ const DASH_ICON_SIZES = [16, 22, 24, 32, 40, 48, 56, 64];
  * API to avoid calling GNOME Shell directly
  * and make all parts compatible with different GNOME Shell versions
  */
-export class API
-{
-    /**
-     * Current shell version
-     *
-     * @type {number|null}
-     */
-    #shellVersion = null;
-
-    /**
-     * Originals holder
-     *
-     * @type {object}
-     */
+export class API {
     #originals = {};
 
-    /**
-     * Timeout ids
-     *
-     * @type {object}
-     */
-    #timeoutIds = {};
-
-    constructor(dependencies, shellVersion)
-    {
+    constructor(dependencies) {
         this._main = dependencies['Main'] || null;
         this._overviewControls = dependencies['OverviewControls'] || null;
-        this._osdWindow = dependencies['OSDWindow'] || null;
+
         this._st = dependencies['St'] || null;
         this._clutter = dependencies['Clutter'] || null;
-
-        this.#shellVersion = shellVersion;
-
-        /**
-         * whether search entry is visible
-         *
-         * @member {boolean}
-         */
-        this._searchEntryVisibility = true;
     }
-    close() { this.#stopAllOnQuickSettingsPropertyCalls(); }
 
-    #xyAlignGet(pos)
-    {
+    close() {
+        this.#stopAllOnQuickSettingsPropertyCalls();
+    }
+
+    #xyAlignGet(pos) {
         if (XY_POSITION.TOP_START === pos) {
             return [this._clutter.ActorAlign.START, this._clutter.ActorAlign.START];
         }
@@ -127,69 +83,57 @@ export class API
         }
     }
 
-    #getAPIClassname(type)
-    {
-        let starter = 'just-perfection-api-';
-
-        if (type === 'shell-version') {
-            let shellVerMajor = Math.trunc(this.#shellVersion);
-            return `${starter}gnome${shellVerMajor}`;
-        }
-
-        return `${starter}${type}`;
+    #getAPIClassname(type) {
+        return 'shell-refinements-' + type;
     }
 
-    UIStyleClassAdd(classname)
-    {
+    UIStyleClassAdd(classname) {
         this._main.layoutManager.uiGroup.add_style_class_name(classname);
     }
 
-    UIStyleClassRemove(classname)
-    {
+    UIStyleClassRemove(classname) {
         this._main.layoutManager.uiGroup.remove_style_class_name(classname);
     }
 
-    accessibilityMenuShow()
-    {
-        this._main.panel.statusArea.a11y?.container.show();
+    accessibilityMenuShow() {
+        const actor = this._main.panel.statusArea.a11y?.container;
+        if (actor && this.#originals.access !== undefined) actor.visible = this.#originals.access;
+        delete this.#originals.access;
     }
 
-    accessibilityMenuHide()
-    {
-        this._main.panel.statusArea.a11y?.container.hide();
+    accessibilityMenuHide() {
+        const actor = this._main.panel.statusArea.a11y?.container;
+        if (!actor) return;
+        this.#originals.access ??= actor.visible;
+        actor.hide();
     }
 
-    panelNotificationIconEnable()
-    {
+    panelNotificationIconEnable() {
         this.UIStyleClassRemove(this.#getAPIClassname('no-panel-notification-icon'));
     }
 
-    panelNotificationIconDisable()
-    {
+    panelNotificationIconDisable() {
         this.UIStyleClassAdd(this.#getAPIClassname('no-panel-notification-icon'));
     }
 
-    animationSpeedSetDefault()
-    {
+    animationSpeedSetDefault() {
         if (this.#originals['StSlowDownFactor'] === undefined) {
             return;
         }
 
         this._st.Settings.get().slow_down_factor = this.#originals['StSlowDownFactor'];
+        delete this.#originals.StSlowDownFactor;
     }
 
-    animationSpeedSet(factor)
-    {
+    animationSpeedSet(factor) {
         if (this.#originals['StSlowDownFactor'] === undefined) {
-            this.#originals['StSlowDownFactor']
-            = this._st.Settings.get().slow_down_factor;
+            this.#originals['StSlowDownFactor'] = this._st.Settings.get().slow_down_factor;
         }
 
         this._st.Settings.get().slow_down_factor = factor;
     }
 
-    startupStatusSet(status)
-    {
+    startupStatusSet(status) {
         let sessionMode = this._main.sessionMode;
         let layoutManager = this._main.layoutManager;
 
@@ -199,13 +143,14 @@ export class API
 
         if (this.#originals['sessionModeHasOverview'] === undefined) {
             this.#originals['sessionModeHasOverview'] = sessionMode.hasOverview;
+            this.#originals.startInOverview = layoutManager.startInOverview;
+            this.#originals.state = this._main.overview._overview.controls._stateAdjustment.value;
         }
 
         let ControlsState = this._overviewControls.ControlsState;
         let Controls = this._main.overview._overview.controls;
 
         switch (status) {
-
             case SHELL_STATUS.NONE:
                 sessionMode.hasOverview = false;
                 layoutManager.startInOverview = false;
@@ -220,26 +165,29 @@ export class API
         }
 
         if (!this._startupCompleteSignal) {
-            this._startupCompleteSignal
-            = layoutManager.connect('startup-complete', () => {
-                sessionMode.hasOverview = this.#originals['sessionModeHasOverview'];
+            this._startupCompleteSignal = layoutManager.connect('startup-complete', () => {
+                this.startupStatusSetDefault();
             });
         }
     }
 
-    startupStatusSetDefault()
-    {
+    startupStatusSetDefault() {
         if (this.#originals['sessionModeHasOverview'] === undefined) {
             return;
         }
 
+        this._main.sessionMode.hasOverview = this.#originals.sessionModeHasOverview;
+        this._main.layoutManager.startInOverview = this.#originals.startInOverview;
+        if (this._main.layoutManager._startingUp)
+            this._main.overview._overview.controls._stateAdjustment.value = this.#originals.state;
+        delete this.#originals.sessionModeHasOverview;
         if (this._startupCompleteSignal) {
-            this._main.layoutManager.disconnect(this._startupCompleteSignal); this._startupCompleteSignal = 0;
+            this._main.layoutManager.disconnect(this._startupCompleteSignal);
+            this._startupCompleteSignal = 0;
         }
     }
 
-    dashIconSizeSetDefault()
-    {
+    dashIconSizeSetDefault() {
         let classnameStarter = this.#getAPIClassname('dash-icon-size');
 
         DASH_ICON_SIZES.forEach(size => {
@@ -247,8 +195,7 @@ export class API
         });
     }
 
-    dashIconSizeSet(size)
-    {
+    dashIconSizeSet(size) {
         this.dashIconSizeSetDefault();
 
         if (!DASH_ICON_SIZES.includes(size)) {
@@ -260,8 +207,7 @@ export class API
         this.UIStyleClassAdd(classnameStarter + size);
     }
 
-    notificationBannerPositionSet(pos)
-    {
+    notificationBannerPositionSet(pos) {
         let messageTray = this._main.messageTray;
         let bannerBin = messageTray._bannerBin;
 
@@ -272,13 +218,6 @@ export class API
         if (this.#originals['bannerAlignmentY'] === undefined) {
             this.#originals['bannerAlignmentY'] = bannerBin.get_y_align();
         }
-
-        if (this.#originals['hideNotification'] === undefined) {
-            this.#originals['hideNotification'] = messageTray._hideNotification;
-        }
-
-        // TOP
-        messageTray._hideNotification = this.#originals['hideNotification'];
 
         bannerBin.set_y_align(this._clutter.ActorAlign.START);
 
@@ -317,11 +256,10 @@ export class API
         }
     }
 
-    notificationBannerPositionSetDefault()
-    {
-        if (this.#originals['bannerAlignmentX'] === undefined ||
-            this.#originals['bannerAlignmentY'] === undefined ||
-            this.#originals['hideNotification'] === undefined
+    notificationBannerPositionSetDefault() {
+        if (
+            this.#originals['bannerAlignmentX'] === undefined ||
+            this.#originals['bannerAlignmentY'] === undefined
         ) {
             return;
         }
@@ -331,114 +269,53 @@ export class API
 
         messageTray.bannerAlignment = this.#originals['bannerAlignmentX'];
         bannerBin.set_y_align(this.#originals['bannerAlignmentY']);
-        messageTray._hideNotification = this.#originals['hideNotification'];
     }
 
-    osdPositionSetDefault()
-    {
-        if (!this.#originals['osdWindowShow']) {
-            return;
+    // Track each monitor independently. Never replace GNOME's shared show method.
+    #alignments = new WeakMap();
+    osdPositionSetDefault() {
+        if (this._osdSignal) {
+            this._main.layoutManager.disconnect(this._osdSignal);
+            this._osdSignal = 0;
         }
-
-        let osdWindowProto = this._osdWindow.OsdWindow.prototype;
-
-        osdWindowProto.show = this.#originals['osdWindowShow'];
-
-        delete(osdWindowProto._oldShow);
-        delete(this.#originals['osdWindowShow']);
-
-        if (
-            this.#originals['osdWindowXAlign'] !== undefined &&
-            this.#originals['osdWindowYAlign'] !== undefined
-        ) {
-            let osdWindows = this._main.osdWindowManager._osdWindows;
-            osdWindows.forEach(osdWindow => {
-                osdWindow.x_align = this.#originals['osdWindowXAlign'];
-                osdWindow.y_align = this.#originals['osdWindowYAlign'];
-            });
-            delete(this.#originals['osdWindowXAlign']);
-            delete(this.#originals['osdWindowYAlign']);
+        for (const actor of this._main.osdWindowManager._osdWindows) {
+            const original = this.#alignments.get(actor);
+            if (original) [actor.x_align, actor.y_align] = original;
         }
-
-        this.UIStyleClassRemove(this.#getAPIClassname('osd-position-top'));
-        this.UIStyleClassRemove(this.#getAPIClassname('osd-position-bottom'));
-        this.UIStyleClassRemove(this.#getAPIClassname('osd-position-center'));
+        this.#alignments = new WeakMap();
     }
-
-    osdPositionSet(pos)
-    {
-        let osdWindowProto = this._osdWindow.OsdWindow.prototype;
-
-        if (!this.#originals['osdWindowShow']) {
-            this.#originals['osdWindowShow'] = osdWindowProto.show;
-        }
-
-        if (
-            this.#originals['osdWindowXAlign'] === undefined ||
-            this.#originals['osdWindowYAlign'] === undefined
-        ) {
-            let osdWindows = this._main.osdWindowManager._osdWindows;
-            this.#originals['osdWindowXAlign'] = osdWindows[0].x_align;
-            this.#originals['osdWindowYAlign'] = osdWindows[0].y_align;
-        }
-
-        if (osdWindowProto._oldShow === undefined) {
-            osdWindowProto._oldShow = this.#originals['osdWindowShow'];
-        }
-
-        let [xAlign, yAlign] = this.#xyAlignGet(pos);
-        osdWindowProto.show = function () {
-            this.x_align = xAlign;
-            this.y_align = yAlign;
-            this._oldShow();
+    osdPositionSet(pos) {
+        this.osdPositionSetDefault();
+        const align = this.#xyAlignGet(pos);
+        const update = () => {
+            for (const actor of this._main.osdWindowManager._osdWindows) {
+                if (!this.#alignments.has(actor))
+                    this.#alignments.set(actor, [actor.x_align, actor.y_align]);
+                [actor.x_align, actor.y_align] = align;
+            }
         };
-
-        if (
-            pos === XY_POSITION.TOP_START ||
-            pos === XY_POSITION.TOP_CENTER ||
-            pos === XY_POSITION.TOP_END
-        ) {
-            this.UIStyleClassAdd(this.#getAPIClassname('osd-position-top'));
-        }
-
-        if (
-            pos === XY_POSITION.BOTTOM_START ||
-            pos === XY_POSITION.BOTTOM_CENTER ||
-            pos === XY_POSITION.BOTTOM_END
-        ) {
-            this.UIStyleClassAdd(this.#getAPIClassname('osd-position-bottom'));
-        }
-
-        if (
-            pos === XY_POSITION.CENTER_START ||
-            pos === XY_POSITION.CENTER_CENTER ||
-            pos === XY_POSITION.CENTER_END
-        ) {
-            this.UIStyleClassAdd(this.#getAPIClassname('osd-position-center'));
-        }
+        this._osdSignal = this._main.layoutManager.connect_after('monitors-changed', update);
+        update();
     }
 
-    quickSettingsAirplaneModeToggleShow()
-    {
-        this.#onQuickSettingsPropertyCall('_rfkill', (rfkill) => {
+    quickSettingsAirplaneModeToggleShow() {
+        this.#onQuickSettingsPropertyCall('_rfkill', rfkill => {
             if (this._rfkillToggleShowSignal) {
-                rfkill._rfkillToggle.disconnect(this._rfkillToggleShowSignal); this._rfkillToggleShowSignal = 0;
+                rfkill._rfkillToggle.disconnect(this._rfkillToggleShowSignal);
+                this._rfkillToggleShowSignal = 0;
             }
 
             if (this.#originals['rfkilToggleVisibleDefaultStatus'] !== undefined) {
                 rfkill._rfkillToggle.visible = this.#originals['rfkilToggleVisibleDefaultStatus'];
                 rfkill._sync();
-                delete(this.#originals['rfkilToggleVisibleDefaultStatus']);
+                delete this.#originals['rfkilToggleVisibleDefaultStatus'];
             }
         });
     }
 
-    quickSettingsAirplaneModeToggleHide()
-    {
-        this._rfkillToggleShowSignal;
-
-        this.#onQuickSettingsPropertyCall('_rfkill', (rfkill) => {
-            if (!this.#originals['rfkilToggleVisibleDefaultStatus']) {
+    quickSettingsAirplaneModeToggleHide() {
+        this.#onQuickSettingsPropertyCall('_rfkill', rfkill => {
+            if (this.#originals['rfkilToggleVisibleDefaultStatus'] === undefined) {
                 this.#originals['rfkilToggleVisibleDefaultStatus'] = rfkill._rfkillToggle.visible;
             }
 
@@ -454,31 +331,26 @@ export class API
         });
     }
 
-    quickSettingsBacklightToggleShow()
-    {
-        this.#onQuickSettingsPropertyCall('_backlight', (backlight) => {
+    quickSettingsBacklightToggleShow() {
+        this.#onQuickSettingsPropertyCall('_backlight', backlight => {
             let item = backlight.quickSettingsItems[0];
 
-            if (this._backlightToggleShowSignal) { item.disconnect(this._backlightToggleShowSignal); this._backlightToggleShowSignal = 0; }
+            if (this._backlightToggleShowSignal) {
+                item.disconnect(this._backlightToggleShowSignal);
+                this._backlightToggleShowSignal = 0;
+            }
             if (this.#originals['backlightToggleVisibleDefaultStatus'] !== undefined) {
                 item.visible = this.#originals['backlightToggleVisibleDefaultStatus'];
-                delete(this.#originals['backlightToggleVisibleDefaultStatus']);
-            }
-
-            if (this._backlightToggleShowSignal) {
-                item.disconnect(this._backlightToggleShowSignal); this._backlightToggleShowSignal = 0;
+                delete this.#originals['backlightToggleVisibleDefaultStatus'];
             }
         });
     }
 
-    quickSettingsBacklightToggleHide()
-    {
-        this._backlightToggleShowSignal;
-
-        this.#onQuickSettingsPropertyCall('_backlight', (backlight) => {
+    quickSettingsBacklightToggleHide() {
+        this.#onQuickSettingsPropertyCall('_backlight', backlight => {
             let item = backlight.quickSettingsItems[0];
 
-            if (!this.#originals['backlightToggleVisibleDefaultStatus']) {
+            if (this.#originals['backlightToggleVisibleDefaultStatus'] === undefined) {
                 this.#originals['backlightToggleVisibleDefaultStatus'] = item.visible;
             }
 
@@ -492,8 +364,7 @@ export class API
         });
     }
 
-    #onQuickSettingsPropertyCall(propertyName, func)
-    {
+    #onQuickSettingsPropertyCall(propertyName, func) {
         const quickSettings = this._main.panel.statusArea.quickSettings;
         const indicators = quickSettings._indicators;
 
@@ -510,25 +381,21 @@ export class API
             indicators.disconnect(this._quickSettingsCallSignals[propertyName]);
         }
 
-        this._quickSettingsCallSignals[propertyName] = indicators.connect(
-            (this.#shellVersion >= 46) ? 'child-added' : 'actor-added',
-            () => {
-                if (!quickSettings[propertyName]) {
-                    return;
-                }
-
-                if (this._quickSettingsCallSignals[propertyName]) {
-                    indicators.disconnect(this._quickSettingsCallSignals[propertyName]);
-                    delete this._quickSettingsCallSignals[propertyName]; // ShellRefinements: already disconnected
-                }
-
-                func(quickSettings[propertyName]);
+        this._quickSettingsCallSignals[propertyName] = indicators.connect('child-added', () => {
+            if (!quickSettings[propertyName]) {
+                return;
             }
-        );
+
+            if (this._quickSettingsCallSignals[propertyName]) {
+                indicators.disconnect(this._quickSettingsCallSignals[propertyName]);
+                delete this._quickSettingsCallSignals[propertyName]; // ShellRefinements: already disconnected
+            }
+
+            func(quickSettings[propertyName]);
+        });
     }
 
-    #stopAllOnQuickSettingsPropertyCalls()
-    {
+    #stopAllOnQuickSettingsPropertyCalls() {
         if (!this._quickSettingsCallSignals) {
             return;
         }
@@ -541,6 +408,6 @@ export class API
             }
         }
 
-        delete(this._quickSettingsCallSignals);
+        delete this._quickSettingsCallSignals;
     }
 }

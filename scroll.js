@@ -1,47 +1,117 @@
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import Shell from 'gi://Shell';
+import { scrollRules, validPair } from './preferences-data.js';
 
-export function scrolling(s,clean) {
-    const path=GLib.find_program_in_path('wsf');
+function run(path, args) {
+    return new Promise((resolve, reject) => {
+        const process = Gio.Subprocess.new(
+            [path, ...args],
+            Gio.SubprocessFlags.STDOUT_PIPE | Gio.SubprocessFlags.STDERR_SILENCE,
+        );
+        process.communicate_utf8_async(null, null, (p, result) => {
+            try {
+                const [, output] = p.communicate_utf8_finish(result);
+                if (!p.get_successful()) throw Error('WSF command failed');
+                resolve(output);
+            } catch (e) {
+                reject(e);
+            }
+        });
+    });
+}
+
+export function scrolling(s, clean) {
+    const path = GLib.find_program_in_path('wsf');
     if (!path) return;
-    let last='',running=false,alive=true,queued=null,timeout=0;
-    const tracker=Shell.WindowTracker.get_default();
-    function apply(){
-        if(!queued||running)return;
-        const v=queued;queued=null;
-        if(last===String(v))return;
-        running=true;
-        try {
-            const proc=Gio.Subprocess.new([path,'set','--scroll-vertical',String(v[0]),'--scroll-horizontal',String(v[1])],
-                Gio.SubprocessFlags.STDOUT_SILENCE);
-            proc.wait_check_async(null,(p,r)=>{
-                try { p.wait_check_finish(r);last=String(v); } catch(e){console.warn(e.message);}
-                running=false;apply();
-            });
-        } catch(e){running=false;console.warn(e.message);}
+    const tracker = Shell.WindowTracker.get_default();
+    let original = null,
+        current = null,
+        busy = false,
+        alive = true,
+        pending = false,
+        timeout = 0,
+        focus = 0;
+    let rules = scrollRules(s);
+    const enabled = () => alive && s.get_boolean('scroll');
+
+    function factors() {
+        const w = global.display.focus_window;
+        const keys = [
+            tracker.focus_app?.get_id()?.replace(/\.desktop$/, ''),
+            w?.get_wm_class(),
+            w?.get_wm_class_instance(),
+        ];
+        for (const key of keys) {
+            if (!key) continue;
+            const rule = rules[key] ?? rules[key.toLowerCase()];
+            if (rule) return rule;
+        }
+        return rules['*'] ?? [0.3, 1];
     }
-    function update(){
-        if (!s.get_boolean("scroll") && !last && !running && !timeout) return;
-        if(timeout)GLib.Source.remove(timeout);
-        timeout=GLib.timeout_add_once(GLib.PRIORITY_DEFAULT,120,()=>{
-            timeout=0;
-            const rules=JSON.parse(s.get_string('scroll-rules'));
-            const w=global.display.focus_window;
-            const keys=[tracker.focus_app?.get_id()?.replace(/\.desktop$/,''),w?.get_wm_class(),w?.get_wm_class_instance()];
-            const v=keys.map(k=>rules[k]||rules[k?.toLowerCase()]).find(Boolean)??rules['*']??[0.3,1];
-            queued=alive&&s.get_boolean('scroll')?v:[1,1];
+
+    // Serialize helpers and restore the actual pre-extension factors on disable.
+    async function apply() {
+        if (busy) {
+            pending = true;
+            return;
+        }
+        busy = true;
+        try {
+            if (!original && enabled()) {
+                const info = JSON.parse(await run(path, ['get', '--json']));
+                if (!enabled()) return;
+                const pair = [info.scroll_vertical_factor, info.scroll_horizontal_factor];
+                if (!validPair(pair)) throw Error('Cannot read current WSF factors');
+                original = current = pair;
+            }
+            if (!original) return;
+            const next = enabled() ? factors() : original;
+            if (String(current) !== String(next)) {
+                await run(path, [
+                    'set',
+                    '--scroll-vertical',
+                    String(next[0]),
+                    '--scroll-horizontal',
+                    String(next[1]),
+                ]);
+                current = next;
+            }
+            if (!enabled() && String(current) === String(original)) original = current = null;
+        } catch (e) {
+            console.warn('Touchpad scrolling: ' + e.message);
+        } finally {
+            busy = false;
+            if (pending) {
+                pending = false;
+                apply();
+            }
+        }
+    }
+    function schedule() {
+        if (timeout) GLib.Source.remove(timeout);
+        timeout = GLib.timeout_add_once(GLib.PRIORITY_DEFAULT, 120, () => {
+            timeout = 0;
             apply();
         });
     }
-    for(const [obj,key] of [[global.display,'notify::focus-window'],[s,'changed::scroll-rules'],[s,'changed::scroll']]){
-        const id=obj.connect(key,update);
-        clean.push(()=>obj.disconnect(id));
+    function sync() {
+        if (enabled()) {
+            rules = scrollRules(s);
+            if (!focus) focus = global.display.connect('notify::focus-window', schedule);
+            schedule();
+        } else {
+            if (focus) global.display.disconnect(focus);
+            if (timeout) GLib.Source.remove(timeout);
+            focus = timeout = 0;
+            apply();
+        }
     }
-    clean.push(()=>{
-        alive=false;
-        if(timeout)GLib.Source.remove(timeout);
-        if(last||running){queued=[1,1];apply();}
+    const ids = ['scroll', 'scroll-rules'].map(key => s.connect('changed::' + key, sync));
+    clean.push(() => {
+        alive = false;
+        for (const id of ids) s.disconnect(id);
+        sync();
     });
-    update();
+    sync();
 }
