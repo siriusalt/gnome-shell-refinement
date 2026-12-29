@@ -20,6 +20,30 @@ Shell Refinements brings those features together so I can maintain and test them
 - **Touchpad** — Set scroll speed per app with the separately installed [Wayland Scroll Factor](https://github.com/daniel-g-carrasco/wayland-scroll-factor).
 - **Flatpak** — Manage background permissions and allow exceptions. Portal permissions cannot guarantee that every background process exits.
 
+## Quick Install
+
+On GNOME Shell 51, paste this command into your terminal.
+
+```sh
+(
+  set -e
+  installer=$(mktemp)
+  trap 'rm -f "$installer"' EXIT
+  curl -fsSL https://raw.githubusercontent.com/siriusalt/gnome-shell-refinement/v6.1.0/install.sh -o "$installer"
+  sh "$installer"
+)
+```
+
+The installer downloads the release ZIP and checks its SHA-256 checksum before installing for your user account. To replace an existing copy, use `sh "$installer" --upgrade` in the command above. Updates keep settings and pinned clipboard items. The installer tells you if you need to sign out and back in.
+
+You can also download the ZIP from [GitHub Releases](https://github.com/siriusalt/gnome-shell-refinement/releases) and run `gnome-extensions install <path-to-zip>`.
+
+## Feedback
+
+- [Report a bug](https://github.com/siriusalt/gnome-shell-refinement/issues/new?title=Bug%3A%20). Include your GNOME Shell version and steps to reproduce it.
+- [Suggest a feature](https://github.com/siriusalt/gnome-shell-refinement/issues/new?title=Feature%3A%20). Describe the desktop task it would help with.
+- [Share your experience](https://github.com/siriusalt/gnome-shell-refinement/issues/new?title=Feedback%3A%20). Tell us what worked and what got in your way.
+
 ## Install from source
 
 Use GNOME Shell 51 with Node.js, GLib schema tools, zip and the GNOME Extensions CLI. From the repository directory run

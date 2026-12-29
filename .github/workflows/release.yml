@@ -1,0 +1,32 @@
+name: Publish Shell Refinements
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/release.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: shell-refinements-release
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    env:
+      VERSION: v6.1.0
+      GH_TOKEN: ${{ github.token }}
+      PACKAGE: shell-refinements@shell-refinements.shell-extension.zip
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and publish
+        run: |
+          set -eu
+          if gh release view "$VERSION" >/dev/null 2>&1; then
+            echo "$VERSION already exists"
+            exit 0
+          fi
+          sudo apt-get update
+          sudo apt-get install -y libglib2.0-bin zip
+          sh build.sh
+          sha256sum "$PACKAGE" > "$PACKAGE.sha256"
+          gh release create "$VERSION" "$PACKAGE" "$PACKAGE.sha256" \
+            --target "$GITHUB_SHA" --title "Shell Refinements 6.1.0" --latest \
+            --notes-file .github/release-notes.md
