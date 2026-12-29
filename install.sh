@@ -1,7 +1,7 @@
 #!/bin/sh
 set -eu
 
-version=v6.2.0
+version=v6.3.0
 uuid=shell-refinements@shell-refinements
 package=$uuid.shell-extension.zip
 release=https://github.com/siriusalt/gnome-shell-refinement/releases/download/$version
