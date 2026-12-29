@@ -23,6 +23,8 @@
   <key name="clipboard" type="b"><default>false</default></key>
   <key name="enable-image-support" type="b"><default>true</default></key>
   <key name="scroll" type="b"><default>false</default></key>
+  <key name="swipe-apps" type="b"><default>false</default></key>
+  <key name="swipe-distance" type="i"><range min="30" max="200"/><default>75</default></key>
   <key name="hide-access" type="b"><default>true</default></key>
   <key name="hide-airplane" type="b"><default>true</default></key>
   <key name="hide-backlight" type="b"><default>true</default></key>
