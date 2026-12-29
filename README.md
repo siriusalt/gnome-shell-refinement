@@ -61,7 +61,7 @@ On GNOME Shell 51, paste this command into your terminal.
   set -e
   installer=$(mktemp)
   trap 'rm -f "$installer"' EXIT
-  curl -fsSL https://raw.githubusercontent.com/siriusalt/gnome-shell-refinement/v6.2.0/install.sh -o "$installer"
+  curl -fsSL https://raw.githubusercontent.com/siriusalt/gnome-shell-refinement/a0465ad860092dbe744004b77fb943d5fb8f8cb9/install.sh -o "$installer"
   sh "$installer"
 )
 ```
