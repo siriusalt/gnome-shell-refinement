@@ -11,7 +11,7 @@ jobs:
   publish:
     runs-on: ubuntu-latest
     env:
-      VERSION: v6.2.0
+      VERSION: v6.3.0
       GH_TOKEN: ${{ github.token }}
       PACKAGE: shell-refinements@shell-refinements.shell-extension.zip
     steps:
@@ -28,5 +28,5 @@ jobs:
           sh build.sh
           sha256sum "$PACKAGE" > "$PACKAGE.sha256"
           gh release create "$VERSION" "$PACKAGE" "$PACKAGE.sha256" \
-            --target "$GITHUB_SHA" --title "Shell Refinements 6.2.0" --latest \
+            --target "$GITHUB_SHA" --title "Shell Refinements 6.3.0" --latest \
             --notes-file .github/release-notes.md
