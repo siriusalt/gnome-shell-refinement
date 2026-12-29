@@ -55,7 +55,7 @@ GNOME often uses Super + V for notifications. Some system shortcuts can trigger 
   - To stay where you are, press Escape or slide back to the first app and lift.
   - Four fingers still switch workspaces, and swiping up or down still opens the overview. Inside the overview, three fingers switch workspaces as usual.
   - **Swipe distance per app** sets how far to slide for each app. Lower values need less movement.
-  - This option is off by default. It is new in the source and not yet in the 6.2.0 download. To try it now, [install from source](#install-from-source).
+  - This option is off by default.
 - **Touchpad scrolling.** Set global or per-app two-finger scroll factors for both axes. This option uses the separately installed Wayland Scroll Factor helper. [Wayland Scroll Factor](https://github.com/daniel-g-carrasco/wayland-scroll-factor)
 - **Flatpak.** Enable background blocking in Utilities, then expand the exceptions list to allow selected apps. Turn blocking off to restore prior permissions. These are portal permissions. Some apps can still run background processes.
 
@@ -68,7 +68,7 @@ On GNOME Shell 51, paste this command into your terminal.
   set -e
   installer=$(mktemp)
   trap 'rm -f "$installer"' EXIT
-  curl -fsSL https://raw.githubusercontent.com/siriusalt/gnome-shell-refinement/a0465ad860092dbe744004b77fb943d5fb8f8cb9/install.sh -o "$installer"
+  curl -fsSL https://raw.githubusercontent.com/siriusalt/gnome-shell-refinement/01831c9fd4beecfbbc6347ce06ad8673f1f5753d/install.sh -o "$installer"
   sh "$installer"
 )
 ```
