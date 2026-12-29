@@ -523,6 +523,18 @@ export default class ShellRefinementsPreferences extends ExtensionPreferences {
             return false;
         });
         const touch = page('Touchpad', 'input-touchpad-symbolic');
+        const swipes = group(
+            touch,
+            'App switching',
+            'Slide three fingers left or right to move through open apps, then lift to switch. A quick flick to the right returns to the previous app.',
+        );
+        toggle(
+            swipes,
+            'swipe-apps',
+            'Switch apps with three fingers',
+            'Use four fingers to switch workspaces. Swiping up or down still opens the overview.',
+        );
+        number(swipes, 'swipe-distance', 'swipe-apps', 'Swipe distance per app', 'Lower values move through apps with less finger travel. The default is 75.', 30, 200, 5);
         const wsf = GLib.find_program_in_path('wsf');
         if (!wsf) {
             const guide = group(

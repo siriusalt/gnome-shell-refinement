@@ -3,7 +3,7 @@ set -eu
 cd "$(dirname "$0")"
 glib-compile-schemas --strict --dry-run schemas
 set -- appearance-api.js appearance.js background.js clipboard.js emoji.js extension.js \
-    monitors.js preferences-data.js prefs.js scroll.js subprocess.js tiles.js
+    gestures.js monitors.js preferences-data.js prefs.js scroll.js subprocess.js tiles.js
 for file do
     node --input-type=module --check < "$file"
 done

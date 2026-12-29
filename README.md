@@ -49,7 +49,14 @@ GNOME often uses Super + V for notifications. Some system shortcuts can trigger 
 
 - **Keep Awake.** Click the tile to prevent automatic sleep during a long task. Use its arrow menu to select a timer or an indefinite session. The screen can still lock while the job runs. Enable **Keep screen unlocked** to hold off idle locking as well. Optional full-screen and media modes keep the screen on while active. Lid behavior follows your system configuration.
 - **Displays.** Select laptop only, monitor only, duplicate or extend from the Displays tile. Under Settings → Displays, configure resolution, refresh rate, scale and HDR where supported. Use **Undo display change** from the tile menu or enable restoration when a monitor reconnects.
-- **Touchpad.** Set global or per-app two-finger scroll factors for both axes. This option uses the separately installed Wayland Scroll Factor helper. [Wayland Scroll Factor](https://github.com/daniel-g-carrasco/wayland-scroll-factor)
+- **Three-finger app switching.** GNOME uses three-finger and four-finger swipes for the same thing. Turn on **Touchpad → App switching → Switch apps with three fingers** to give each its own job.
+  - Slide three fingers left or right to open GNOME's own app switcher, keep sliding to choose an app, then lift to switch. Resting your fingers keeps it open.
+  - A quick flick to the right returns to the previous app, like tapping Alt+Tab. A flick to the left picks the last app in the list, like Shift+Alt+Tab.
+  - To stay where you are, press Escape or slide back to the first app and lift.
+  - Four fingers still switch workspaces, and swiping up or down still opens the overview. Inside the overview, three fingers switch workspaces as usual.
+  - **Swipe distance per app** sets how far to slide for each app. Lower values need less movement.
+  - This option is off by default. It is new in the source and not yet in the 6.2.0 download. To try it now, [install from source](#install-from-source).
+- **Touchpad scrolling.** Set global or per-app two-finger scroll factors for both axes. This option uses the separately installed Wayland Scroll Factor helper. [Wayland Scroll Factor](https://github.com/daniel-g-carrasco/wayland-scroll-factor)
 - **Flatpak.** Enable background blocking in Utilities, then expand the exceptions list to allow selected apps. Turn blocking off to restore prior permissions. These are portal permissions. Some apps can still run background processes.
 
 ## Quick Install
@@ -104,7 +111,7 @@ New captures skip text over 131,072 UTF-16 code units and images over 16 MiB. Pi
 
 ## Testing
 
-Run `sh build.sh` to check JavaScript syntax, validate the schema and build the ZIP. Run `gjs -m tests/check.js` for offline display, settings and Flatpak checks. After building, run `sh tests/run.sh` on GNOME Shell 51 with Python, PyGObject and dbus-broker to test the packaged extension in isolated headless sessions with synthetic clipboard data.
+Run `sh build.sh` to check JavaScript syntax, validate the schema and build the ZIP. Run `gjs -m tests/check.js` for offline display, settings and Flatpak checks. After building, run `sh tests/run.sh` on GNOME Shell 51 with Python, PyGObject, dbus-broker and a C compiler to test the packaged extension in isolated headless sessions with synthetic clipboard data.
 
 ## Project and license
 

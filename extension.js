@@ -2,6 +2,7 @@ import { backgrounds } from './background.js';
 import { appearance } from './appearance.js';
 import Clipboard from './clipboard.js';
 import { awake, displays } from './tiles.js';
+import { gestures } from './gestures.js';
 import { scrolling } from './scroll.js';
 
 import Clutter from 'gi://Clutter';
@@ -350,6 +351,7 @@ export default class ShellRefinements extends Extension {
                     displays,
                     clips,
                     scrolling,
+                    gestures,
                     backgrounds,
                 ]);
             }
