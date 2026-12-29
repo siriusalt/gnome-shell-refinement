@@ -10,15 +10,44 @@ I used to have about five extensions installed for those small conveniences. Aft
 
 Shell Refinements brings those features together so I can maintain and test them as a group. My guiding principle is to keep GNOME familiar. Each feature should solve a practical problem, fit naturally into the existing interface and leave the usual GNOME workflow intact.
 
-## What it does
+## Feature guide
 
-- **Desktop** — Keep newly installed apps in alphabetical order, switch panel menus with a click and open the overview from the bottom edge. Turn sorting off to return to your saved layout.
-- **Notifications and audio** — Set banner timing and position, quiet routine app-ready alerts and hide unused audio devices.
-- **Keep Awake** — Pause automatic sleep for long jobs while allowing the screen to lock. Keeping the screen unlocked is a separate option.
-- **Displays** — Switch between laptop, external monitor, mirrored and extended layouts for a two-screen setup.
-- **Clipboard** — Search text and image history, pin frequently used items and insert emoji, kaomoji or symbols. The Unicode 18.0 emoji picker works offline.
-- **Touchpad** — Set scroll speed per app with the separately installed [Wayland Scroll Factor](https://github.com/daniel-g-carrasco/wayland-scroll-factor).
-- **Flatpak** — Manage background permissions and allow exceptions. Portal permissions cannot guarantee that every background process exits.
+Open **Extensions → Shell Refinements → Settings** to choose what you want to use.
+
+### Desktop and top bar
+
+- **App sorting** keeps top-level apps and folders in alphabetical order, including new installs. Favorites and items inside folders keep their existing order. Turn sorting off to use your saved layout.
+- **Click to switch menus** lets you click directly from one open top-bar menu to another. Passing the pointer over a neighboring icon leaves the current menu open.
+- **Hot bottom edge** opens or closes Activities when you push against the bottom of the screen. Set the pressure in Desktop preferences. It pauses during full-screen use and dragging.
+- **Notifications** lets you choose where banners appear, set how long they stay visible and quiet routine app-ready banners. Critical alerts stay visible. Silenced app-ready alerts remain in the notification list.
+- **Appearance and audio** offer controls for Dash icon size, volume and brightness pop-up position, and which indicators, tiles or audio devices appear. Hiding an audio device from Quick Settings still leaves it available to apps.
+- **Always show Log Out** keeps the action visible in the power menu on single-user systems.
+
+### Clipboard and character picker
+
+Enable **Utilities → Clipboard → Clipboard history**, then click the clipboard icon in the top bar. The panel has tabs across the top, a search field below them, and a scrolling results area.
+
+- **Text** shows saved text. Search for words from an earlier copy and click the row to paste it into the focused app.
+- **Images** shows thumbnails with their original proportions, a timestamp and dimensions when available. Search by date, format or dimensions and click an image to paste it.
+- Use **All** or **Pinned** to switch views. Click the star on a row to keep it beyond the history limit. Unpin it to make it eligible for deletion. The clear action only removes unpinned items from the active history tab.
+- **Emoji** browses Unicode Emoji 18.0 offline. Pick a category, use the arrows for more results, or search across categories by name, flag or keyword. People & Body has skin-tone choices. The clock opens recently used emoji.
+- **Kaomoji** and **Symbols** provide searchable character lists. Selecting a character on any picker tab closes the panel and pastes it into the focused app.
+- **Shell Refinements…** at the bottom opens Settings. There you can turn image capture off, set the unpinned history limit, or choose **Ctrl+Shift+V** or **Ctrl+V** for text pasting in recognized terminals.
+
+**Optional shortcut.** The clipboard panel ships with no keyboard shortcut. With the extension installed for your user, run this to assign **Super+V**. Choose a different accelerator if another extension already uses it.
+
+```sh
+gsettings --schemadir "${XDG_DATA_HOME:-$HOME/.local/share}/gnome-shell/extensions/shell-refinements@shell-refinements/schemas" set org.gnome.shell.extensions.shell-refinements toggle-shortcut "['<Super>v']"
+```
+
+Run the same command with `"[]"` as the final argument to remove the shortcut. This setting opens or closes the clipboard panel. The terminal paste setting controls how a selected entry is inserted.
+
+### Quick Settings and utilities
+
+- **Keep Awake.** Click the tile to prevent automatic sleep during a long task. Use its arrow menu to select a timer or an indefinite session. The screen can still lock while the job runs. Enable **Keep screen unlocked** to hold off idle locking as well. Optional full-screen and media modes keep the screen on while active. Lid behavior follows your system configuration.
+- **Displays.** Select laptop only, monitor only, duplicate or extend from the Displays tile. Under Settings → Displays, configure resolution, refresh rate, scale and HDR where supported. Use **Undo display change** from the tile menu or enable restoration when a monitor reconnects.
+- **Touchpad.** Set global or per-app two-finger scroll factors for both axes. This option uses the separately installed Wayland Scroll Factor helper. [Wayland Scroll Factor](https://github.com/daniel-g-carrasco/wayland-scroll-factor)
+- **Flatpak.** Enable background blocking in Utilities, then expand the exceptions list to allow selected apps. Turn blocking off to restore prior permissions. These are portal permissions. Some apps can still run background processes.
 
 ## Quick Install
 
