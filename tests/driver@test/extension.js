@@ -650,8 +650,12 @@ export default class {
             return;
         }
         const extension = Main.extensionManager.lookup(UUID);
+        const swipes = async s => {
+            const {gestures} = await import('./gestures.js');
+            await gestures(s, env('SR_PART'), {check, say, sleep, lock, unlock, uuid: UUID});
+        };
         check('extension loads', [extension?.state, extension?.error ?? ''], [1, '']);
         const settings = extension.stateObj.getSettings();
-        await ({desktop, clipboard, previews})[env('SR_PART')](settings);
+        await ({desktop, clipboard, previews, gestures: swipes, 'gesture-limits': swipes})[env('SR_PART')](settings);
     }
 }
