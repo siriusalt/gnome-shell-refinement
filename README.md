@@ -34,13 +34,16 @@ Enable **Utilities → Clipboard → Clipboard history**, then click the clipboa
 - **Kaomoji** and **Symbols** provide searchable character lists. Selecting a character on any picker tab closes the panel and pastes it into the focused app.
 - **Shell Refinements…** at the bottom opens Settings. There you can turn image capture off, set the unpinned history limit, or choose **Ctrl+Shift+V** or **Ctrl+V** for text pasting in recognized terminals.
 
-**Optional shortcut.** The clipboard panel ships with no keyboard shortcut. With the extension installed for your user, run this to assign **Super+V**. Choose a different accelerator if another extension already uses it.
+#### Set a clipboard shortcut
 
-```sh
-gsettings --schemadir "${XDG_DATA_HOME:-$HOME/.local/share}/gnome-shell/extensions/shell-refinements@shell-refinements/schemas" set org.gnome.shell.extensions.shell-refinements toggle-shortcut "['<Super>v']"
-```
+GNOME requires clipboard shortcuts to start unassigned. Each user enables their own shortcut manually in Settings. [GNOME clipboard review rules](https://gjs.guide/extensions/review-guidelines/review-guidelines.html#clipboard-access-must-be-declared)
 
-Run the same command with `"[]"` as the final argument to remove the shortcut. This setting opens or closes the clipboard panel. The terminal paste setting controls how a selected entry is inserted.
+1. Open **Extensions → Shell Refinements → Settings → Utilities → Clipboard** and turn on **Clipboard history**.
+2. Click **Clipboard shortcut**. Choose **Use Super + .** (the period key), or press your own combination with Super, Ctrl or Alt and click **Set shortcut**. Escape cancels.
+3. Check the status under the shortcut. **Active** means GNOME registered it. Press it once to open the panel and again to close it. **Unavailable** means GNOME could not register it. Reopen the picker and try another combination.
+4. To remove the binding, open the picker and choose **Clear shortcut**. You can still open the panel from the top bar.
+
+GNOME often uses Super + V for notifications. Some system shortcuts can trigger their usual action before the picker receives them. Check the combination shown before saving. The separate **Terminal paste shortcut** controls how text is inserted after choosing an entry.
 
 ### Quick Settings and utilities
 
@@ -58,7 +61,7 @@ On GNOME Shell 51, paste this command into your terminal.
   set -e
   installer=$(mktemp)
   trap 'rm -f "$installer"' EXIT
-  curl -fsSL https://raw.githubusercontent.com/siriusalt/gnome-shell-refinement/v6.1.0/install.sh -o "$installer"
+  curl -fsSL https://raw.githubusercontent.com/siriusalt/gnome-shell-refinement/v6.2.0/install.sh -o "$installer"
   sh "$installer"
 )
 ```

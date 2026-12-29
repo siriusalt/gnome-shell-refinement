@@ -1802,15 +1802,41 @@ export default class ClipboardHistoryExtension {
         this._indicator = new ShellRefinementsClipboardIndicator(this);
         Main.panel.addToStatusArea(this.uuid, this._indicator);
 
-        // 'toggle-shortcut' ships empty, so this registers no accelerator until
-        // the user sets one; Main.wm.addKeybinding tracks the key from there on.
-        this._binding = Main.wm.addKeybinding(
-            'toggle-shortcut',
-            this._settings,
-            Meta.KeyBindingFlags.IGNORE_AUTOREPEAT,
-            Shell.ActionMode.NORMAL | Shell.ActionMode.OVERVIEW | Shell.ActionMode.POPUP,
-            () => this._indicator.menu.toggle(),
-        );
+        this._actions = new Set();
+        this._shortcutChanged = this._settings.connect('changed::toggle-shortcut', () => this._bindShortcuts());
+        this._bindShortcuts();
+    }
+
+    _releaseShortcuts() {
+        if (this._activated) global.display.disconnect(this._activated);
+        this._activated = 0;
+        for (const action of this._actions ?? []) {
+            Main.wm.allowKeybinding(Meta.external_binding_name_for_action(action), Shell.ActionMode.NONE);
+            global.display.ungrab_accelerator(action);
+        }
+        this._actions?.clear();
+    }
+
+    _bindShortcuts() {
+        this._releaseShortcuts();
+        const keys = this._settings.get_strv('toggle-shortcut');
+        const active = [];
+        for (const key of new Set(keys)) {
+            if (!key) continue;
+            const action = global.display.grab_accelerator(key, Meta.KeyBindingFlags.IGNORE_AUTOREPEAT);
+            if (action === Meta.KeyBindingAction.NONE) continue;
+            this._actions.add(action);
+            Main.wm.allowKeybinding(Meta.external_binding_name_for_action(action),
+                Shell.ActionMode.NORMAL | Shell.ActionMode.OVERVIEW | Shell.ActionMode.POPUP);
+            active.push(key);
+        }
+        if (this._actions.size) {
+            this._activated = global.display.connect('accelerator-activated', (_display, action) => {
+                if (this._actions.has(action) && !Main.sessionMode.isLocked)
+                    this._indicator.menu.toggle();
+            });
+        }
+        this._settings.set_string('shortcut-status', keys.length ? JSON.stringify({keys, active}) : '');
     }
 
     disable() {
@@ -1818,8 +1844,10 @@ export default class ClipboardHistoryExtension {
         // early instead of touching the objects released below.
         this.store?.destroy();
 
-        if (this._binding) Main.wm.removeKeybinding('toggle-shortcut');
-        this._binding = null;
+        if (this._shortcutChanged) this._settings.disconnect(this._shortcutChanged);
+        this._shortcutChanged = 0;
+        this._releaseShortcuts();
+        this._settings?.reset('shortcut-status');
 
         this._removePasteTimeouts();
 

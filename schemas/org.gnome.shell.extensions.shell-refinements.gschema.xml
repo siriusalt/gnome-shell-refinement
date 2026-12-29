@@ -39,6 +39,7 @@
   <key name="terminal-paste" type="i"><range min="0" max="1"/><default>0</default></key>
   <key name="scroll-rules" type="s"><default>'{}'</default></key>
   <key name="prefs-page" type="s"><default>''</default></key>
+  <key name="shortcut-status" type="s"><default>''</default></key>
   <key name="toggle-shortcut" type="as"><default>[]</default></key>
   <key name="recent-emoji" type="as"><default>[]</default></key>
   <key name="recent-kaomoji" type="as"><default>[]</default></key>

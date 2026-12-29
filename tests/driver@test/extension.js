@@ -163,10 +163,33 @@ async function desktop(s) {
     check('clipboard starts disabled', s.get_boolean('clipboard'), false);
     check('no default clipboard shortcut', s.get_strv('toggle-shortcut'), []);
     s.set_strv('toggle-shortcut', ['<Super><Shift>F12']);
-    const shortcut = () => !!Main.wm._allowedKeybindings['toggle-shortcut'];
+    const shortcut = () => !!JSON.parse(s.get_string('shortcut-status') || 'null')?.active.length;
     s.set_boolean('clipboard', true);
     await sleep(600);
     check('configured shortcut registered', shortcut(), true);
+    s.set_strv('toggle-shortcut', ['<Alt>Tab']);
+    await sleep(200);
+    check('reserved shortcut reported unavailable', shortcut(), false);
+    s.set_strv('toggle-shortcut', ['<Super>period']);
+    await sleep(250);
+    check('suggested shortcut registered', shortcut(), true);
+    const keys = seat.create_virtual_device(Clutter.InputDeviceType.KEYBOARD_DEVICE);
+    async function pressShortcut() {
+        for (const key of [Clutter.KEY_Super_L, Clutter.KEY_period])
+            keys.notify_keyval(GLib.get_monotonic_time(), key, Clutter.KeyState.PRESSED);
+        for (const key of [Clutter.KEY_period, Clutter.KEY_Super_L])
+            keys.notify_keyval(GLib.get_monotonic_time(), key, Clutter.KeyState.RELEASED);
+        await sleep(450);
+    }
+    await pressShortcut();
+    check('Super + period opens clipboard', open(), UUID);
+    await pressShortcut();
+    check('Super + period closes clipboard', open(), 'none');
+    s.reset('toggle-shortcut');
+    await sleep(200);
+    check('clearing releases shortcut', shortcut(), false);
+    s.set_strv('toggle-shortcut', ['<Super><Shift>F12']);
+    await sleep(250);
     const clip = status[UUID];
     for (const [name, actor, want] of [
         ['open Quick Settings', status.quickSettings, 'quickSettings'],

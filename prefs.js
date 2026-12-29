@@ -5,8 +5,86 @@ import * as D from './monitors.js';
 import Adw from 'gi://Adw';
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
+import Gdk from 'gi://Gdk';
 import Gtk from 'gi://Gtk';
 import { ExtensionPreferences } from 'resource:///org/gnome/Shell/Extensions/js/extensions/prefs.js';
+
+function clipboardShortcut(window, settings, group) {
+    const key = 'toggle-shortcut';
+    const row = new Adw.ActionRow({ title: 'Clipboard shortcut', activatable: true, use_markup: false });
+    const button = new Gtk.Button({ valign: Gtk.Align.CENTER });
+    row.add_suffix(button);
+    row.activatable_widget = button;
+    group.add(row);
+
+    function refresh() {
+        const keys = settings.get_strv(key);
+        const enabled = settings.get_boolean('clipboard');
+        let status;
+        try {
+            status = JSON.parse(settings.get_string('shortcut-status') || 'null');
+        } catch {}
+        const [valid, value, modifiers] = Gtk.accelerator_parse(keys[0] ?? '');
+        button.label = keys.length ? (valid ? Gtk.accelerator_get_label(value, modifiers) : keys[0]) : 'Set shortcut…';
+        if (!enabled) row.subtitle = 'Turn on Clipboard history to use this shortcut.';
+        else if (!keys.length) row.subtitle = 'Open or close the panel. Suggested shortcut: Super + .';
+        else if (JSON.stringify(status?.keys) !== JSON.stringify(keys))
+            row.subtitle = 'Saved. Waiting for GNOME Shell to check the shortcut.';
+        else if (status.active?.includes(keys[0]))
+            row.subtitle = 'Active. Press the shortcut to open or close the panel.';
+        else row.subtitle = 'Unavailable. Another action may use this shortcut. Choose a different combination.';
+    }
+    const ids = [key, 'clipboard', 'shortcut-status'].map(name =>
+        settings.connect('changed::' + name, refresh));
+    window.connect('close-request', () => {
+        for (const id of ids.splice(0)) settings.disconnect(id);
+        return false;
+    });
+    refresh();
+    button.connect('clicked', () => {
+        const dialog = new Adw.AlertDialog({
+            heading: 'Clipboard shortcut',
+            body: 'Press a combination with Super, Ctrl or Alt, or choose the suggested shortcut. Escape cancels.',
+        });
+        dialog.add_response('cancel', 'Cancel');
+        if (settings.get_strv(key).length) dialog.add_response('clear', 'Clear shortcut');
+        dialog.add_response('set', 'Use Super + .');
+        dialog.set_response_appearance('set', Adw.ResponseAppearance.SUGGESTED);
+        dialog.close_response = 'cancel';
+        let candidate = '<Super>period';
+        const controller = new Gtk.EventControllerKey({ propagation_phase: Gtk.PropagationPhase.CAPTURE });
+        controller.connect('key-pressed', (control, value, _code, state) => {
+            if (value === Gdk.KEY_Escape) return false;
+            const mods = state & Gtk.accelerator_get_default_mod_mask();
+            const mask = Gdk.ModifierType;
+            if (control.get_current_event()?.is_modifier()) return true;
+            if (!(mods & (mask.SUPER_MASK | mask.CONTROL_MASK | mask.ALT_MASK))) {
+                if ([Gdk.KEY_Tab, Gdk.KEY_ISO_Left_Tab, Gdk.KEY_Return, Gdk.KEY_space].includes(value))
+                    return false;
+                dialog.body = 'Include Super, Ctrl or Alt to avoid intercepting ordinary typing.';
+                dialog.set_response_enabled('set', false);
+                return true;
+            }
+            value = Gdk.keyval_to_lower(value);
+            if (!Gtk.accelerator_valid(value, mods)) {
+                dialog.body = 'Try another combination.';
+                dialog.set_response_enabled('set', false);
+                return true;
+            }
+            candidate = Gtk.accelerator_name(value, mods);
+            dialog.body = 'Use ' + Gtk.accelerator_get_label(value, mods) + ' to open and close the clipboard panel?';
+            dialog.set_response_label('set', 'Set shortcut');
+            dialog.set_response_enabled('set', true);
+            return true;
+        });
+        dialog.add_controller(controller);
+        dialog.connect('response', (_, response) => {
+            if (response === 'clear') settings.reset(key);
+            if (response === 'set') settings.set_strv(key, [candidate]);
+        });
+        dialog.present(window);
+    });
+}
 
 export default class ShellRefinementsPreferences extends ExtensionPreferences {
     fillPreferencesWindow(window) {
@@ -279,6 +357,7 @@ export default class ShellRefinementsPreferences extends ExtensionPreferences {
             'Clipboard history',
             'Saves unencrypted text and images locally. Apps may copy passwords without marking them sensitive. Disabling history keeps saved items.',
         );
+        clipboardShortcut(window, s, clip);
         const capture = toggle(
             clip,
             'enable-image-support',

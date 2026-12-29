@@ -1,11 +1,7 @@
-For GNOME Shell 51. Feedback on everyday use and compatibility is welcome.
+Set your clipboard shortcut directly in **Settings → Utilities → Clipboard** on GNOME Shell 51.
 
-- Sort apps and folders alphabetically, including newly installed apps.
-- Browse Unicode Emoji 18.0 offline and see full-aspect-ratio screenshot previews in clipboard history.
-- Keep long jobs running when the screen locks.
-- Use optional local clipboard history with pinning, improved recovery and screenshot reflinks on supported filesystems.
-- See upstream projects and licenses in Preferences → About.
+Enable Clipboard history, click Clipboard shortcut and choose **Super + .** or record your own combination. The status shows whether GNOME registered it. Choose Clear shortcut to remove it.
 
-Follow [Quick Install](https://github.com/siriusalt/gnome-shell-refinement#quick-install), or download the ZIP below and use `gnome-extensions install <path-to-zip>`. Clipboard history is off by default.
+GNOME requires manual activation for clipboard shortcuts. Existing shortcut choices carry over. After upgrading from 6.1.0, sign out and back in to load shortcut status reporting.
 
-[Report a bug or share feedback](https://github.com/siriusalt/gnome-shell-refinement/issues/new)
+[Quick Install and upgrade instructions](https://github.com/siriusalt/gnome-shell-refinement#quick-install) · [Feedback](https://github.com/siriusalt/gnome-shell-refinement/issues/new)
