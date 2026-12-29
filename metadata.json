@@ -2,9 +2,13 @@
   "url": "https://github.com/siriusalt/gnome-shell-refinement",
   "uuid": "shell-refinements@shell-refinements",
   "name": "Shell Refinements",
-  "description": "Desktop controls for GNOME Shell. Customize menus, notifications, displays and touchpad scrolling. Reopen apps at sign-in and manage Flatpak background permissions. Optional clipboard history reads and stores copied text and images locally and includes a searchable emoji picker.",
+  "description": "Desktop controls for GNOME Shell. Sort apps alphabetically, keep the computer awake and customize menus, notifications, displays and touchpad scrolling. Manage Flatpak background permissions. Clipboard history is off by default. When enabled, it reads copied text and images and saves them locally without encryption. It includes an offline emoji picker. Only Keep Awake continues while the screen is locked.",
   "shell-version": [
     "51"
+  ],
+  "session-modes": [
+    "user",
+    "unlock-dialog"
   ],
   "settings-schema": "org.gnome.shell.extensions.shell-refinements"
 }

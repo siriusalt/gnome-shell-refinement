@@ -1,0 +1,9 @@
+#!/bin/sh
+# Stand-in for Wayland Scroll Factor. Remembers the pair in $SR_WSF.
+[ -f "$SR_WSF" ] || echo '1 1' > "$SR_WSF"
+if [ "$1" = get ]; then
+    read -r v h < "$SR_WSF"
+    echo "{\"scroll_vertical_factor\":$v,\"scroll_horizontal_factor\":$h}"
+else
+    echo "$3 $5" > "$SR_WSF"
+fi

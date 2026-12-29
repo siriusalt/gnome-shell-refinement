@@ -1,4 +1,5 @@
 import { layouts as readLayouts, scrollRules } from './preferences-data.js';
+import { runHelper } from './subprocess.js';
 import { flatpaks } from './background.js';
 import * as D from './monitors.js';
 import Adw from 'gi://Adw';
@@ -15,19 +16,8 @@ export default class ShellRefinementsPreferences extends ExtensionPreferences {
         window.search_enabled = true;
         window.set_modal(false);
         window.set_transient_for(null);
-        // Only change this window's controls, never the desktop button layout.
-        function controls(widget) {
-            if (widget instanceof Adw.HeaderBar || widget instanceof Gtk.HeaderBar)
-                widget.set_decoration_layout(':minimize,maximize,close');
-            for (let child = widget.get_first_child(); child; child = child.get_next_sibling())
-                controls(child);
-        }
-        window.connect('map', () => {
-            window.set_modal(false);
-            controls(window);
-        });
         function page(title, icon) {
-            const p = new Adw.PreferencesPage({ title, icon_name: icon });
+            const p = new Adw.PreferencesPage({ name: title, title, icon_name: icon });
             window.add(p);
             return p;
         }
@@ -40,6 +30,7 @@ export default class ShellRefinementsPreferences extends ExtensionPreferences {
             const row = new Adw.SwitchRow({ title, subtitle });
             s.bind(key, row, 'active', Gio.SettingsBindFlags.DEFAULT);
             g.add(row);
+            return row;
         }
         function number(g, key, active, title, subtitle, min, max, step) {
             const row = new Adw.SpinRow({
@@ -57,26 +48,32 @@ export default class ShellRefinementsPreferences extends ExtensionPreferences {
             g.add(row);
         }
         const desktop = page('Desktop', 'preferences-desktop-symbolic');
-        const panel = group(desktop, 'Top bar');
+        const panel = group(desktop, 'Overview and top bar');
+        toggle(
+            panel,
+            'alphabetical-apps',
+            'Sort apps alphabetically',
+            'Show apps and folders A–Z, including new installs. Folder contents and favorites keep their order. Turn off to use your saved layout.',
+        );
         toggle(
             panel,
             'click-only',
             'Click to switch menus',
-            'Keep the current menu open when the pointer moves across the bar.',
+            'Click another top bar icon to switch menus. Moving the pointer across the bar leaves the current menu open.',
         );
         const notifications = group(desktop, 'Notifications');
         toggle(
             notifications,
             'timed',
             'Dismiss banners automatically',
-            'Works while idle. Critical alerts stay visible.',
+            'Hide notification banners after the time below, even while you’re away. Critical alerts stay visible.',
         );
         number(
             notifications,
             'seconds',
             'timed',
             'Banner duration',
-            'Seconds before a banner fades',
+            'Time in seconds before a banner fades.',
             2,
             10,
             1,
@@ -85,14 +82,14 @@ export default class ShellRefinementsPreferences extends ExtensionPreferences {
             notifications,
             'quiet',
             'Hide “app is ready” banners',
-            'Keep these alerts in the notification list without showing a banner.',
+            'When a background app asks for attention, show the alert only in the notification list. Urgent alerts still appear.',
         );
-        const edge = group(desktop, 'Activities');
+        const edge = group(desktop, 'Activities overview');
         toggle(
             edge,
             'edge',
             'Hot bottom edge',
-            'Push against the bottom of the screen to open Activities. Disabled in full screen and while dragging.',
+            'Push the pointer against the bottom edge to open or close the overview. This pauses in full screen and while dragging.',
         );
         number(
             edge,
@@ -109,7 +106,7 @@ export default class ShellRefinementsPreferences extends ExtensionPreferences {
             group(sound, 'Quick Settings'),
             'audio',
             'Filter audio devices',
-            'Only changes the menu. Audio routing stays the same.',
+            'Choose which speakers and microphones appear in Quick Settings. Hidden devices still work in apps.',
         );
         function combo(g, title, items, index, change) {
             const row = new Adw.ComboRow({
@@ -124,59 +121,33 @@ export default class ShellRefinementsPreferences extends ExtensionPreferences {
             return row;
         }
         const appearance = group(desktop, 'Appearance');
-        toggle(appearance, 'desktop-start', 'Start on the desktop', 'Skip the overview at sign-in.');
         toggle(
             appearance,
             'hide-access',
             'Hide accessibility icon',
-            'Keep your text scaling unchanged.',
+            'Hide the accessibility menu in the top bar. Your accessibility settings still apply.',
         );
         toggle(
             appearance,
             'hide-bell',
             'Hide notification indicator',
-            'Keep the calendar and notification list.',
+            'Hide the icon beside the clock. Click the clock to see your notifications.',
         );
-        toggle(appearance, 'hide-airplane', 'Hide Airplane Mode', 'Remove the Quick Settings tile.');
+        toggle(appearance, 'hide-airplane', 'Hide Airplane Mode', 'Hide the tile in Quick Settings without changing your wireless connections.');
         toggle(
             appearance,
             'hide-backlight',
             'Hide keyboard backlight',
-            'Remove the Quick Settings control.',
+            'Hide the keyboard brightness control in Quick Settings. Keyboard shortcuts still work.',
         );
         const sizes = [0, 16, 22, 24, 32, 40, 48, 56, 64];
         combo(
             appearance,
-            'Dash icons',
+            'Dash icon size',
             sizes.map(n => (n ? n + ' px' : 'System')),
             sizes.indexOf(s.get_int('dash')),
             i => s.set_int('dash', sizes[i]),
-        );
-        const durations = [1, 0, 2, 3, 4, 5, 9, 10, 11, 6, 12, 13, 7, 14, 8];
-        const duration = combo(
-            appearance,
-            'Animation duration',
-            [
-                'Default',
-                '0.001×',
-                '0.01×',
-                '0.2×',
-                '0.6×',
-                '0.8×',
-                '1×',
-                '1.1×',
-                '1.2×',
-                '1.3×',
-                '1.4×',
-                '1.5×',
-                '1.6×',
-                '2×',
-                '2.8×',
-            ],
-            durations.indexOf(s.get_int('animation')),
-            i => s.set_int('animation', durations[i]),
-        );
-        duration.subtitle = 'Below 1× is faster. Above 1× is slower.';
+        ).subtitle = 'Size of app icons in the dock at the bottom of the overview.';
         const pos = [
             'Top left',
             'Top center',
@@ -185,16 +156,16 @@ export default class ShellRefinementsPreferences extends ExtensionPreferences {
             'Bottom center',
             'Bottom right',
         ];
-        combo(appearance, 'Banners', pos, s.get_int('banner'), i => s.set_int('banner', i));
+        combo(notifications, 'Banner position', pos, s.get_int('banner'), i => s.set_int('banner', i));
         combo(
             appearance,
-            'Volume and brightness',
+            'Volume and brightness pop-ups',
             ['System', ...pos, 'Center left', 'Center', 'Center right'],
             s.get_int('osd'),
             i => s.set_int('osd', i),
-        );
+        ).subtitle = 'Where the on-screen level appears when you use the volume or brightness keys.';
         const tools = page('Utilities', 'applications-utilities-symbolic');
-        const login = group(tools, 'Sign-in and power');
+        const login = group(tools, 'Power menu');
         const logout = new Adw.SwitchRow({
             title: 'Always show Log Out',
             subtitle: 'Show Log Out in the power menu even with one user account.',
@@ -206,22 +177,16 @@ export default class ShellRefinementsPreferences extends ExtensionPreferences {
             Gio.SettingsBindFlags.DEFAULT,
         );
         login.add(logout);
-        toggle(
-            login,
-            'restore-apps',
-            'Ask to reopen apps at sign-in',
-            'Remember apps and their workspaces and offer to reopen them at sign-in. Apps handle their own documents and tabs.',
-        );
         const bg = group(
             tools,
             'Flatpak permissions',
-            'Uses the same background permission as GNOME Settings. Blocking can interrupt notifications, downloads and sync.',
+            'Choose which Flatpak apps can keep running after you close their windows. Blocking an app can stop downloads, sync and notifications.',
         );
         toggle(
             bg,
             'block-background',
             'Block background activity',
-            'Apply to installed and newly added Flatpaks. Turn this off before uninstalling to restore previous permissions.',
+            'Block current and future Flatpaks except those allowed below. Turn this off before removing the extension to restore earlier permissions.',
         );
         const status = new Adw.ActionRow({ title: 'Background access' });
         bg.add(status);
@@ -231,6 +196,7 @@ export default class ShellRefinementsPreferences extends ExtensionPreferences {
         });
         bg.add(exceptions);
         s.bind('block-background', exceptions, 'sensitive', Gio.SettingsBindFlags.GET);
+        const cancellable = new Gio.Cancellable();
         let closed = false,
             loaded = false;
         function refresh() {
@@ -247,7 +213,7 @@ export default class ShellRefinementsPreferences extends ExtensionPreferences {
             if (!exceptions.expanded || loaded) return;
             loaded = true;
             try {
-                const apps = await flatpaks();
+                const apps = await flatpaks(cancellable);
                 if (closed) return;
                 const allowed = new Set(s.get_strv('background-exceptions'));
                 for (const [id, label] of [...apps].sort((a, b) => a[1].localeCompare(b[1]))) {
@@ -274,31 +240,38 @@ export default class ShellRefinementsPreferences extends ExtensionPreferences {
         });
         window.connect('close-request', () => {
             closed = true;
+            cancellable.cancel();
             for (const id of idsBg.splice(0)) s.disconnect(id);
             return false;
         });
         const awake = group(
             tools,
             'Keep Awake',
-            'Choose 15 minutes, 30 minutes, an hour, indefinite or a custom timer in Quick Settings.',
+            'Click Keep Awake in Quick Settings to prevent automatic sleep, even while locked. Use the arrow to set a timer. Closing the lid can still put the laptop to sleep.',
+        );
+        toggle(
+            awake,
+            'awake-screen',
+            'Keep screen unlocked',
+            'Keep the display on and pause automatic locking during a timer or indefinite session. You can still lock the screen manually.',
         );
         toggle(
             awake,
             'awake-fullscreen',
             'Full-screen apps',
-            'Stay awake while any monitor is in full screen.',
+            'Stay awake and keep the screen on while any monitor is in full screen.',
         );
         toggle(
             awake,
             'awake-media',
             'Media playback',
-            'Follow players that publish playback status to GNOME.',
+            'Keep the screen on automatically while GNOME detects music or video playback.',
         );
-        toggle(awake, 'awake-indicator', 'Status icon', 'Show a sun in the top bar while active.');
+        toggle(awake, 'awake-indicator', 'Show Keep Awake icon', 'Show an eye in the top bar while automatic sleep is paused.');
         const clip = group(
             tools,
             'Clipboard',
-            'Use the panel icon to search text and images or insert emoji, kaomoji and symbols. Pinned items stay until you remove them.',
+            'Click the clipboard icon in the top bar to search and paste saved items or insert emoji, kaomoji and symbols. Star an item to keep it.',
         );
         toggle(
             clip,
@@ -306,24 +279,34 @@ export default class ShellRefinementsPreferences extends ExtensionPreferences {
             'Clipboard history',
             'Saves unencrypted text and images locally. Apps may copy passwords without marking them sensitive. Disabling history keeps saved items.',
         );
-        toggle(
+        const capture = toggle(
             clip,
             'enable-image-support',
             'Capture images',
-            'Save copied images and show thumbnails.',
+            'Save images and show thumbnails. A copy that includes text and an image saves both separately.',
         );
-        number(clip, 'max-history-size', 'clipboard', 'History size', 'Unpinned entries', 10, 500, 5);
+        number(clip, 'max-history-size', 'clipboard', 'Unpinned history limit', 'Text and images share this limit. New copies replace the oldest unpinned items.', 10, 500, 5);
+        const paste = combo(
+            clip,
+            'Terminal paste shortcut',
+            ['Ctrl + Shift + V', 'Ctrl + V'],
+            s.get_int('terminal-paste'),
+            i => s.set_int('terminal-paste', i),
+        );
+        for (const row of [capture, paste])
+            s.bind('clipboard', row, 'sensitive', Gio.SettingsBindFlags.GET);
+        paste.subtitle = 'Choose the shortcut your terminal uses for text. Other apps and images use Ctrl + V.';
         const display = page('Displays', 'video-display-symbolic');
         const dg = group(
             display,
             'Display layouts',
-            'Choose a layout in Quick Settings to apply it immediately. Select Undo display change to go back.',
+            'Edit a layout here, then select it under Displays in Quick Settings to apply it. Choose Undo display change there to switch back.',
         );
         toggle(
             dg,
             'auto-restore',
             'Restore after reconnect',
-            'Apply the last layout at sign-in and when an external display connects.',
+            'Apply the last layout you used when you sign in with a monitor attached or reconnect it.',
         );
         let current = D.modes.includes(s.get_string('last-layout'))
             ? s.get_string('last-layout')
@@ -460,12 +443,9 @@ export default class ShellRefinementsPreferences extends ExtensionPreferences {
             generation++;
             return false;
         });
-        if (s.get_string('prefs-page') === 'Displays') {
-            window.visible_page = display;
-            s.set_string('prefs-page', '');
-        }
         const touch = page('Touchpad', 'input-touchpad-symbolic');
-        if (!GLib.find_program_in_path('wsf')) {
+        const wsf = GLib.find_program_in_path('wsf');
+        if (!wsf) {
             const guide = group(
                 touch,
                 'Install Wayland Scroll Factor',
@@ -496,9 +476,9 @@ export default class ShellRefinementsPreferences extends ExtensionPreferences {
         const top = group(
             touch,
             'Scroll speed',
-            'Requires Wayland Scroll Factor. Disable custom scrolling to restore your previous speeds.',
+            'Off by default. Below 1× scrolls slower and above 1× scrolls faster. Try a new two-finger swipe after changing a value.',
         );
-        toggle(top, 'scroll', 'Custom scrolling', 'Adjust each direction independently.');
+        const scrolling = toggle(top, 'scroll', 'Custom scrolling', 'Set vertical and horizontal speeds for two-finger scrolling. App overrides apply when the app has focus.');
         const rules = scrollRules(s);
         const commit = () => s.set_string('scroll-rules', JSON.stringify(rules));
         const apps = Gio.AppInfo.get_all()
@@ -508,15 +488,19 @@ export default class ShellRefinementsPreferences extends ExtensionPreferences {
             apps.map(a => [a.get_id().replace(/\.desktop$/, ''), a.get_display_name()]),
         );
 
+        const groups = new Map();
+        const defaults = [];
         function speeds(id) {
             const base = id === '*';
-            const values = (rules[id] ??= [0.3, 1]);
+            const values = (rules[id] ??= [1, 1]);
             const g = group(
                 touch,
-                base ? 'Default' : GLib.markup_escape_text(names.get(id) || id, -1),
+                base ? 'All applications' : GLib.markup_escape_text(names.get(id) || id, -1),
                 base ? '' : GLib.markup_escape_text(id, -1),
             );
 
+            if (!base) groups.set(id, g);
+            s.bind('scroll', g, 'sensitive', Gio.SettingsBindFlags.GET);
             for (const [i, title] of ['Vertical', 'Horizontal'].entries()) {
                 const steps = [0.05, 0.1, 0.2, 0.3, 0.5, 0.75, 1, 1.25, 1.5, 2, 3, 4, 5];
                 const index = steps.indexOf(values[i]);
@@ -536,7 +520,7 @@ export default class ShellRefinementsPreferences extends ExtensionPreferences {
                 const row = combo(
                     g,
                     title,
-                    [...steps.map(v => v + '×'), 'Custom'],
+                    [...steps.map(v => v === 1 ? '1× (default)' : v + '×'), 'Custom'],
                     index < 0 ? steps.length : index,
                     j => {
                         custom.visible = j === steps.length;
@@ -554,6 +538,11 @@ export default class ShellRefinementsPreferences extends ExtensionPreferences {
                         commit();
                     }
                 });
+                if (base) defaults.push(() => {
+                    row.selected = steps.indexOf(1);
+                    custom.value = 1;
+                    values[i] = 1;
+                });
                 g.add(custom);
             }
             if (!base) {
@@ -563,6 +552,7 @@ export default class ShellRefinementsPreferences extends ExtensionPreferences {
                     css_classes: ['flat'],
                 });
                 remove.connect('clicked', () => {
+                    groups.delete(id);
                     delete rules[id];
                     commit();
                     touch.remove(g);
@@ -572,44 +562,159 @@ export default class ShellRefinementsPreferences extends ExtensionPreferences {
             }
         }
         speeds('*');
+        scrolling.connect('notify::active', () => {
+            if (scrolling.active && !s.get_user_value('scroll-rules')) commit();
+        });
         const addGroup = group(
             touch,
             'App overrides',
-            'Apps without an override use the default speeds.',
+            'Choose an app and select Add override to give it its own speeds. Other apps use the values above.',
         );
+        s.bind('scroll', addGroup, 'sensitive', Gio.SettingsBindFlags.GET);
+        const search = new Gtk.SearchEntry({
+            placeholder_text: 'Search applications and overrides',
+            margin_top: 8, margin_bottom: 8, margin_start: 10, margin_end: 10,
+        });
+        addGroup.add(search);
+        const appId = app => app.get_id().replace(/\.desktop$/, '');
+        let matches = apps;
         const pick = combo(
-            addGroup,
-            'Application',
+            addGroup, 'Application',
             ['Choose an application…', ...apps.map(a => a.get_display_name())],
-            0,
-            () => refreshAdd(),
+            0, () => refreshAdd(),
         );
-        pick.enable_search = true;
+        function filterApps() {
+            const normalize = text => text.toLowerCase().replace(/[\s._-]+/g, '');
+            const query = normalize(search.text);
+            const match = id => normalize(names.get(id) ?? '').includes(query) ||
+                normalize(id).includes(query);
+            matches = apps.filter(app => match(appId(app)));
+            pick.model = Gtk.StringList.new([
+                matches.length ? 'Choose an application…' : 'No matching applications',
+                ...matches.map(a => a.get_display_name()),
+            ]);
+            pick.selected = query && matches.length ? 1 : 0;
+            pick.sensitive = matches.length > 0;
+            for (const [id, group] of groups) group.visible = match(id);
+            refreshAdd();
+        }
+        search.connect('notify::text', filterApps);
         const add = new Adw.ActionRow({ title: 'Add override', activatable: true });
         add.add_suffix(new Gtk.Image({ icon_name: 'list-add-symbolic' }));
         addGroup.add(add);
         function refreshAdd() {
-            const id = apps[pick.selected - 1]?.get_id().replace(/\.desktop$/, '');
+            const id = matches[pick.selected - 1]?.get_id().replace(/\.desktop$/, '');
             add.sensitive = !!id && !rules[id];
             add.subtitle = id && rules[id] ? 'An override already exists.' : '';
         }
         refreshAdd();
         add.connect('activated', () => {
-            const id = apps[pick.selected - 1]?.get_id().replace(/\.desktop$/, '');
+            const id = matches[pick.selected - 1]?.get_id().replace(/\.desktop$/, '');
             if (!id || rules[id]) return;
             rules[id] = [...rules['*']];
             commit();
             speeds(id);
+            search.text = '';
             pick.selected = 0;
         });
         for (const id of Object.keys(rules)) if (id !== '*') speeds(id);
+
+        const reset = new Adw.ActionRow({
+            title: 'Reset scrolling',
+            subtitle: 'Turn off custom scrolling, set both directions to 1× and remove all app overrides.',
+            activatable: true,
+        });
+        reset.add_suffix(new Gtk.Image({ icon_name: 'edit-undo-symbolic' }));
+        top.add(reset);
+        reset.connect('activated', () => {
+            const dialog = new Adw.AlertDialog({
+                heading: 'Reset scrolling?',
+                body: reset.subtitle,
+            });
+            dialog.add_response('cancel', 'Cancel');
+            dialog.add_response('reset', 'Reset');
+            dialog.set_response_appearance('reset', Adw.ResponseAppearance.DESTRUCTIVE);
+            dialog.close_response = 'cancel';
+            dialog.default_response = 'cancel';
+            dialog.connect('response', (_, response) => {
+                if (response !== 'reset') return;
+                for (const [id, g] of groups) {
+                    touch.remove(g);
+                    delete rules[id];
+                }
+                groups.clear();
+                search.text = '';
+                pick.selected = 0;
+                refreshAdd();
+                defaults.forEach(resetAxis => resetAxis());
+                s.reset('scroll-rules');
+                s.reset('scroll');
+                s.reset('scroll-original');
+                if (!wsf) return;
+                // Let Shell finish restoring any pre-existing WSF profile first.
+                GLib.timeout_add_once(GLib.PRIORITY_DEFAULT, 350, () => {
+                    if (s.get_boolean('scroll')) return;
+                    runHelper([wsf, 'set', '--scroll-vertical', '1', '--scroll-horizontal', '1'], null)
+                        .catch(() => {
+                            if (!closed) window.add_toast(new Adw.Toast({
+                                title: 'Could not reset Wayland Scroll Factor',
+                            }));
+                        });
+                });
+            });
+            dialog.present(window);
+        });
+
+        const about = page('About', 'help-about-symbolic');
+        const version = this.metadata['version-name'] ?? this.metadata.version;
+        const project = group(about, this.metadata.name,
+            (version ? 'Version ' + version : 'Development build') +
+            ' · GNOME Shell ' + this.metadata['shell-version'].join(', ') + ' · GPL-3.0-only');
+        function credit(section, title, subtitle, url) {
+            const row = new Adw.ActionRow({ title, subtitle, use_markup: false });
+            if (url) {
+                row.activatable = true;
+                row.add_suffix(new Gtk.Image({ icon_name: 'adw-external-link-symbolic' }));
+                row.connect('activated', () => {
+                    const launcher = new Gtk.UriLauncher({ uri: url });
+                    launcher.launch(window, cancellable, (source, result) => {
+                        try {
+                            source.launch_finish(result);
+                        } catch {
+                            if (!closed) window.add_toast(new Adw.Toast({ title: 'Could not open link' }));
+                        }
+                    });
+                });
+            }
+            section.add(row);
+        }
+        credit(project, 'Shell Refinements on GitHub',
+            'Project by siriusalt · Source code and issue tracker', this.metadata.url);
+        const credits = group(about, 'Credits');
+        credit(credits, 'Just Perfection',
+            'Appearance controls and styles by Javad Rahmatzadeh · GPL-3.0-only',
+            'https://gitlab.gnome.org/jrahmatzadeh/just-perfection');
+        credit(credits, 'Clipboard History',
+            'Clipboard code and styles by Manouchehr Ghalevand · GPL-2.0-or-later',
+            'https://github.com/M-ghalevand/gnome-shell-extension-clipboard-history');
+        credit(credits, 'Unicode Emoji 18.0',
+            'Emoji names, groups and sequences © Unicode, Inc. · Unicode License v3',
+            'https://www.unicode.org/license.txt');
+        credit(credits, 'Wayland Scroll Factor',
+            'Optional external helper for touchpad scrolling',
+            'https://github.com/daniel-g-carrasco/wayland-scroll-factor');
+        const requested = s.get_string('prefs-page');
+        if (requested === 'Displays' || requested === 'About') {
+            window.set_visible_page_name(requested);
+            s.reset('prefs-page');
+        }
 
         const ids = [];
         for (const key of ['outputs', 'inputs']) {
             const g = group(
                 sound,
                 key === 'outputs' ? 'Outputs' : 'Inputs',
-                'Turn off a device to hide it from the menu.',
+                'Turn off a device here to hide it from Quick Settings.',
             );
             s.bind('audio', g, 'sensitive', Gio.SettingsBindFlags.GET);
             let rows = [];

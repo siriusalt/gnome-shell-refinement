@@ -1,4 +1,5 @@
-// ShellRefinements adaptation: deferred character grids, integrated preferences and scoped styles.
+// Modified for Shell Refinements, December 2026: storage, pin recovery,
+// screenshot previews, offline picker, preferences and terminal paste.
 /* clipboard.js — Clipboard History
  *
  * SPDX-FileCopyrightText: 2025 Manouchehr Ghalevand
@@ -20,6 +21,8 @@
  * GdkPixbuf APIs (the _async/_finish pairs) are used throughout.
  */
 
+import { runHelper } from './subprocess.js';
+import { EmojiPicker } from './emoji.js';
 import Clutter from 'gi://Clutter';
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
@@ -29,6 +32,7 @@ import Meta from 'gi://Meta';
 import Pango from 'gi://Pango';
 import Shell from 'gi://Shell';
 import St from 'gi://St';
+import { dgettext } from 'gettext';
 
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as PanelMenu from 'resource:///org/gnome/shell/ui/panelMenu.js';
@@ -60,7 +64,8 @@ const MAX_TEXT_LENGTH = 128 * 1024;
 const MAX_IMAGE_BYTES = 16 * 1024 * 1024;
 
 const MAX_PREVIEW_CHARS = 400;
-const THUMBNAIL_ICON_SIZE = 48;
+const PREVIEW_WIDTH = 144;
+const PREVIEW_HEIGHT = 81;
 
 const IMAGE_MIME_TYPES = ['image/png', 'image/jpeg', 'image/tiff', 'image/bmp'];
 
@@ -70,232 +75,43 @@ const IMAGE_MIME_TYPES = ['image/png', 'image/jpeg', 'image/tiff', 'image/bmp'];
 // to record it.
 const SENSITIVE_MIME_TYPES = ['x-kde-passwordManagerHint'];
 
-const VERTICAL_BOX = { orientation: Clutter.Orientation.VERTICAL };
+const TEXT_MIME_TYPES = ['text/plain;charset=utf-8', 'UTF8_STRING', 'text/plain', 'STRING'];
 
-// Fixed emoji set for the Emoji tab. This is a curated, categorised
-// selection of commonly used characters rather than the full Unicode
-// repertoire. Whether they render in colour depends on the emoji font
-// installed on the system, such as Noto Color Emoji.
-const EMOJI_CATEGORIES = [
-    {
-        name: 'Smiles & affection',
-        emojis: [
-            '😀',
-            '😃',
-            '😄',
-            '😁',
-            '😆',
-            '😅',
-            '🤣',
-            '😂',
-            '🙂',
-            '🙃',
-            '😉',
-            '😊',
-            '😇',
-            '🥰',
-            '😍',
-            '😘',
-            '😋',
-            '😛',
-            '🤪',
-            '😝',
-        ],
-    },
-    {
-        name: 'Thoughts & reactions',
-        emojis: ['🤑', '🤗', '🤔', '🤨', '😐', '😑', '😏', '🙄', '😬', '🤥'],
-    },
-    {
-        name: 'Sleep & health',
-        emojis: ['😌', '😔', '😪', '🤤', '😴', '😷', '🤒', '🤕', '🤢', '🥵', '🥶', '😵', '🤯'],
-    },
-    {
-        name: 'Party & style',
-        emojis: ['🤠', '🥳', '😎', '🤓', '🧐'],
-    },
-    {
-        name: 'Sadness, anger & surprise',
-        emojis: ['😢', '😭', '😡', '😠', '🥺', '😱', '😨', '🤩', '🥹'],
-    },
-    {
-        name: 'Hands & Gestures',
-        emojis: [
-            '👋',
-            '🤚',
-            '✋',
-            '🖖',
-            '👌',
-            '🤌',
-            '✌️',
-            '🤞',
-            '🤟',
-            '🤘',
-            '🤙',
-            '👈',
-            '👉',
-            '👆',
-            '👇',
-            '☝️',
-            '👍',
-            '👎',
-            '✊',
-            '👊',
-            '👏',
-            '🙌',
-            '👐',
-            '🤲',
-            '🙏',
-            '💪',
-            '💅',
-            '🤝',
-        ],
-    },
-    {
-        name: 'Hearts',
-        emojis: [
-            '❤️',
-            '🧡',
-            '💛',
-            '💚',
-            '💙',
-            '💜',
-            '🖤',
-            '🤍',
-            '🤎',
-            '💔',
-            '❣️',
-            '💕',
-            '💞',
-            '💓',
-            '💗',
-            '💖',
-            '💘',
-            '💝',
-        ],
-    },
-    {
-        name: 'Animals & Nature',
-        emojis: [
-            '🐶',
-            '🐱',
-            '🐭',
-            '🐹',
-            '🐰',
-            '🦊',
-            '🐻',
-            '🐼',
-            '🐨',
-            '🐯',
-            '🦁',
-            '🐮',
-            '🐷',
-            '🐸',
-            '🐵',
-            '🙈',
-            '🙉',
-            '🙊',
-            '🐔',
-            '🐧',
-            '🐦',
-            '🦆',
-            '🦅',
-            '🦉',
-            '🐺',
-            '🐴',
-            '🦄',
-            '🐝',
-            '🦋',
-            '🐌',
-        ],
-    },
-    {
-        name: 'Food & Drink',
-        emojis: [
-            '🍏',
-            '🍎',
-            '🍐',
-            '🍊',
-            '🍋',
-            '🍌',
-            '🍉',
-            '🍇',
-            '🍓',
-            '🍒',
-            '🍑',
-            '🥭',
-            '🍍',
-            '🥥',
-            '🥝',
-            '🍅',
-            '🥑',
-            '🥦',
-            '🌽',
-        ],
-    },
-    {
-        name: 'Meals & drinks',
-        emojis: ['🍕', '🍔', '🍟', '🌭', '🍿', '🥓', '🍳', '🥞', '🧀', '☕', '🍰'],
-    },
-    {
-        name: 'Objects',
-        emojis: [
-            '📱',
-            '💻',
-            '⌨️',
-            '🖥️',
-            '🖨️',
-            '🖱️',
-            '⏰',
-            '📷',
-            '🔋',
-            '💡',
-            '🔦',
-            '📚',
-            '✏️',
-            '📝',
-            '📌',
-            '📎',
-            '✂️',
-            '🔒',
-            '🔑',
-            '🎁',
-        ],
-    },
-    {
-        name: 'Nature & Weather',
-        emojis: ['☀️', '🌤️', '⛅', '🌧️', '⛈️', '❄️', '🌈', '🔥', '💧', '🌊'],
-    },
-    {
-        name: 'Sky & plants',
-        emojis: ['🌍', '🌙', '⭐', '✨', '🌸', '🌺', '🌹', '🍀', '🌵', '🌲'],
-    },
-    {
-        name: 'Signs & symbols',
-        emojis: [
-            '✅',
-            '❌',
-            '❗',
-            '❓',
-            '🔴',
-            '🟢',
-            '🔵',
-            '🟡',
-            '⚪',
-            '⚫',
-            '💯',
-            '🔔',
-            '🔕',
-            '♻️',
-            '⚠️',
-            '🚫',
-            '➕',
-            '➖',
-            '🆗',
-            '🔝',
-        ],
-    },
-];
+// Terminals reserve Ctrl+V, so text is pasted there with Ctrl+Shift+V by default.
+// Matched against the app ID and window class, in lower case.
+const TERMINALS = new Set([
+    'app.devsuite.ptyxis',
+    'org.gnome.ptyxis',
+    'org.gnome.ptyxis.devel',
+    'org.gnome.console',
+    'org.gnome.terminal',
+    'gnome-terminal-server',
+    'com.raggesilver.blackbox',
+    'com.gexperts.tilix',
+    'com.mitchellh.ghostty',
+    'com.system76.cosmicterm',
+    'dev.warp.warp',
+    'io.elementary.terminal',
+    'org.kde.konsole',
+    'org.kde.yakuake',
+    'org.wezfurlong.wezterm',
+    'alacritty',
+    'foot',
+    'footclient',
+    'guake',
+    'kitty',
+    'konsole',
+    'lxterminal',
+    'mate-terminal',
+    'qterminal',
+    'terminator',
+    'tilda',
+    'tilix',
+    'xfce4-terminal',
+    'yakuake',
+]);
+
+const VERTICAL_BOX = { orientation: Clutter.Orientation.VERTICAL };
 
 // Text emoticons for the Kaomoji tab, mirroring the section that sits below
 // the emoji in the Windows Win+. panel. These strings are considerably
@@ -467,231 +283,6 @@ const SYMBOL_CATEGORIES = [
 
 // ----------------------------------------------------------------------
 const CHAR_NAMES = {
-    '😀': 'grinning face smile happy',
-    '😃': 'smiling face with open mouth',
-    '😄': 'smiling face with open mouth and smiling eyes',
-    '😁': 'grinning face with smiling eyes smile happy',
-    '😆': 'smiling face with open mouth and tightly-closed eyes laugh',
-    '😅': 'smiling face with open mouth and cold sweat',
-    '🤣': 'rolling on the floor laughing laugh lol',
-    '😂': 'face with tears of joy laugh crying lol',
-    '🙂': 'slightly smiling face',
-    '🙃': 'upside-down face',
-    '😉': 'winking face',
-    '😊': 'smiling face with smiling eyes',
-    '😇': 'smiling face with halo',
-    '🥰': 'smiling face with smiling eyes and three hearts',
-    '😍': 'smiling face with heart-shaped eyes',
-    '😘': 'face throwing a kiss',
-    '😋': 'face savouring delicious food',
-    '😛': 'face with stuck-out tongue',
-    '🤪': 'grinning face with one large and one small eye',
-    '😝': 'face with stuck-out tongue and tightly-closed eyes',
-    '🤑': 'money-mouth face',
-    '🤗': 'hugging face',
-    '🤔': 'thinking face',
-    '🤨': 'face with one eyebrow raised',
-    '😐': 'neutral face',
-    '😑': 'expressionless face',
-    '😏': 'smirking face',
-    '🙄': 'face with rolling eyes',
-    '😬': 'grimacing face',
-    '🤥': 'lying face',
-    '😌': 'relieved face',
-    '😔': 'pensive face',
-    '😪': 'sleepy face',
-    '🤤': 'drooling face',
-    '😴': 'sleeping face',
-    '😷': 'face with medical mask',
-    '🤒': 'face with thermometer',
-    '🤕': 'face with head-bandage',
-    '🤢': 'nauseated face',
-    '🥵': 'overheated face',
-    '🥶': 'freezing face',
-    '😵': 'dizzy face',
-    '🤯': 'shocked face with exploding head',
-    '🤠': 'face with cowboy hat',
-    '🥳': 'face with party horn and party hat',
-    '😎': 'smiling face with sunglasses',
-    '🤓': 'nerd face',
-    '🧐': 'face with monocle',
-    '😢': 'crying face sad',
-    '😭': 'loudly crying face sad crying',
-    '😡': 'pouting face',
-    '😠': 'angry face',
-    '🥺': 'face with pleading eyes',
-    '😱': 'face screaming in fear',
-    '😨': 'fearful face',
-    '🤩': 'grinning face with star eyes',
-    '🥹': 'face holding back tears',
-    '👋': 'waving hand sign',
-    '🤚': 'raised back of hand',
-    '✋': 'raised hand',
-    '🖖': 'raised hand with part between middle and ring fingers',
-    '👌': 'ok hand sign',
-    '🤌': 'pinched fingers',
-    '✌️': 'victory hand',
-    '🤞': 'hand with index and middle fingers crossed',
-    '🤟': 'i love you hand sign',
-    '🤘': 'sign of the horns',
-    '🤙': 'call me hand',
-    '👈': 'white left pointing backhand index',
-    '👉': 'white right pointing backhand index',
-    '👆': 'white up pointing backhand index',
-    '👇': 'white down pointing backhand index',
-    '☝️': 'white up pointing index',
-    '👍': 'thumbs up sign like yes',
-    '👎': 'thumbs down sign dislike no',
-    '✊': 'raised fist',
-    '👊': 'fisted hand sign',
-    '👏': 'clapping hands sign',
-    '🙌': 'person raising both hands in celebration',
-    '👐': 'open hands sign',
-    '🤲': 'palms up together',
-    '🙏': 'person with folded hands thanks pray',
-    '💪': 'flexed biceps',
-    '💅': 'nail polish',
-    '🤝': 'handshake',
-    Hearts: 'latin capital letter h latin small letter e latin small letter a latin small letter r latin small letter t latin small letter s',
-    '❤️': 'heavy black heart love red',
-    '🧡': 'orange heart',
-    '💛': 'yellow heart',
-    '💚': 'green heart',
-    '💙': 'blue heart',
-    '💜': 'purple heart',
-    '🖤': 'black heart',
-    '🤍': 'white heart',
-    '🤎': 'brown heart',
-    '💔': 'broken heart',
-    '❣️': 'heavy heart exclamation mark ornament',
-    '💕': 'two hearts',
-    '💞': 'revolving hearts',
-    '💓': 'beating heart',
-    '💗': 'growing heart',
-    '💖': 'sparkling heart',
-    '💘': 'heart with arrow',
-    '💝': 'heart with ribbon',
-    '🐶': 'dog face',
-    '🐱': 'cat face',
-    '🐭': 'mouse face',
-    '🐹': 'hamster face',
-    '🐰': 'rabbit face',
-    '🦊': 'fox face',
-    '🐻': 'bear face',
-    '🐼': 'panda face',
-    '🐨': 'koala',
-    '🐯': 'tiger face',
-    '🦁': 'lion face',
-    '🐮': 'cow face',
-    '🐷': 'pig face',
-    '🐸': 'frog face',
-    '🐵': 'monkey face',
-    '🙈': 'see-no-evil monkey',
-    '🙉': 'hear-no-evil monkey',
-    '🙊': 'speak-no-evil monkey',
-    '🐔': 'chicken',
-    '🐧': 'penguin',
-    '🐦': 'bird',
-    '🦆': 'duck',
-    '🦅': 'eagle',
-    '🦉': 'owl',
-    '🐺': 'wolf face',
-    '🐴': 'horse face',
-    '🦄': 'unicorn face',
-    '🐝': 'honeybee',
-    '🦋': 'butterfly',
-    '🐌': 'snail',
-    '🍏': 'green apple',
-    '🍎': 'red apple',
-    '🍐': 'pear',
-    '🍊': 'tangerine',
-    '🍋': 'lemon',
-    '🍌': 'banana',
-    '🍉': 'watermelon',
-    '🍇': 'grapes',
-    '🍓': 'strawberry',
-    '🍒': 'cherries',
-    '🍑': 'peach',
-    '🥭': 'mango',
-    '🍍': 'pineapple',
-    '🥥': 'coconut',
-    '🥝': 'kiwifruit',
-    '🍅': 'tomato',
-    '🥑': 'avocado',
-    '🥦': 'broccoli',
-    '🌽': 'ear of maize',
-    '🍕': 'slice of pizza',
-    '🍔': 'hamburger',
-    '🍟': 'french fries',
-    '🌭': 'hot dog',
-    '🍿': 'popcorn',
-    '🥓': 'bacon',
-    '🍳': 'cooking',
-    '🥞': 'pancakes',
-    '🧀': 'cheese wedge',
-    '☕': 'hot beverage coffee',
-    '🍰': 'shortcake',
-    '📱': 'mobile phone',
-    '💻': 'personal computer laptop',
-    '⌨️': 'keyboard',
-    '🖥️': 'desktop computer',
-    '🖨️': 'printer',
-    '🖱️': 'three button mouse',
-    '⏰': 'alarm clock',
-    '📷': 'camera',
-    '🔋': 'battery',
-    '💡': 'electric light bulb',
-    '🔦': 'electric torch',
-    '📚': 'books',
-    '✏️': 'pencil',
-    '📝': 'memo',
-    '📌': 'pushpin pin',
-    '📎': 'paperclip',
-    '✂️': 'black scissors',
-    '🔒': 'lock',
-    '🔑': 'key',
-    '🎁': 'wrapped present',
-    '☀️': 'black sun with rays',
-    '🌤️': 'white sun with small cloud',
-    '⛅': 'sun behind cloud',
-    '🌧️': 'cloud with rain',
-    '⛈️': 'thunder cloud and rain',
-    '❄️': 'snowflake',
-    '🌈': 'rainbow',
-    '🔥': 'fire hot',
-    '💧': 'droplet',
-    '🌊': 'water wave',
-    '🌍': 'earth globe europe-africa',
-    '🌙': 'crescent moon',
-    '⭐': 'white medium star star',
-    '✨': 'sparkles',
-    '🌸': 'cherry blossom',
-    '🌺': 'hibiscus',
-    '🌹': 'rose',
-    '🍀': 'four leaf clover',
-    '🌵': 'cactus',
-    '🌲': 'evergreen tree',
-    '✅': 'white heavy check mark check tick',
-    '❌': 'cross mark',
-    '❗': 'heavy exclamation mark symbol',
-    '❓': 'black question mark ornament',
-    '🔴': 'large red circle',
-    '🟢': 'large green circle',
-    '🔵': 'large blue circle',
-    '🟡': 'large yellow circle',
-    '⚪': 'medium white circle',
-    '⚫': 'medium black circle',
-    '💯': 'hundred points symbol',
-    '🔔': 'bell',
-    '🔕': 'bell with cancellation stroke',
-    '♻️': 'black universal recycling symbol',
-    '⚠️': 'warning sign',
-    '🚫': 'no entry sign',
-    '➕': 'heavy plus sign',
-    '➖': 'heavy minus sign',
-    '🆗': 'squared ok',
-    '🔝': 'top with upwards arrow above',
-    Arrows: 'latin capital letter a latin small letter r latin small letter r latin small letter o latin small letter w latin small letter s',
     '←': 'leftwards arrow',
     '→': 'rightwards arrow',
     '↑': 'upwards arrow',
@@ -713,7 +304,6 @@ const CHAR_NAMES = {
     '➤': 'black rightwards arrowhead',
     '↩': 'leftwards arrow with hook',
     '↪': 'rightwards arrow with hook',
-    Math: 'latin capital letter m latin small letter a latin small letter t latin small letter h',
     '±': 'plus-minus sign',
     '×': 'multiplication sign',
     '÷': 'division sign',
@@ -802,8 +392,6 @@ const CHAR_NAMES = {
     '⌘': 'place of interest sign',
     '⌥': 'option key',
     '⌫': 'erase to the left',
-    '🥲': ' smile tear',
-    '🎉': ' party',
 };
 const FACES = [
     'shrug',
@@ -974,11 +562,15 @@ class ClipboardWatcher extends Signals.EventEmitter {
                             revision === this.revision &&
                             bytes?.get_size() > 0 &&
                             bytes.get_size() <= MAX_IMAGE_BYTES
-                        )
-                            this.emit('image-copied', bytes, imageMime);
+                        ) {
+                            // St lends the buffer only for this callback. Keep an owned
+                            // reference while screenshot matching and saving run asynchronously.
+                            this.emit('image-copied', bytes.ref(), imageMime);
+                        }
                     },
                 );
-                return;
+                // Spreadsheets and similar apps offer a picture of copied text. Keep both.
+                if (!TEXT_MIME_TYPES.some(m => mimeTypes.includes(m))) return;
             }
         }
 
@@ -1009,31 +601,74 @@ class ClipboardWatcher extends Signals.EventEmitter {
 // kept in a single JSON file. The image bytes themselves live in separate
 // PNG files, which keeps the index file small.
 
+// Saves finish even after the store is destroyed, so locking the screen cannot
+// drop them. A new store waits for the previous one before it reads the index.
+let lastWrite = null;
+
+const missing = error =>
+    error instanceof GLib.Error && error.matches(Gio.IOErrorEnum, Gio.IOErrorEnum.NOT_FOUND);
+
+function readFile(path, cancellable) {
+    return new Promise((resolve, reject) =>
+        Gio.File.new_for_path(path).load_bytes_async(cancellable, (file, result) => {
+            try {
+                resolve(file.load_bytes_finish(result)[0]);
+            } catch (e) {
+                reject(e);
+            }
+        }),
+    );
+}
+
+function writeFile(path, bytes, cancellable = null) {
+    return new Promise((resolve, reject) =>
+        Gio.File.new_for_path(path).replace_contents_bytes_async(
+            bytes,
+            null,
+            false,
+            Gio.FileCreateFlags.PRIVATE | Gio.FileCreateFlags.REPLACE_DESTINATION,
+            cancellable,
+            (file, result) => {
+                try {
+                    file.replace_contents_finish(result);
+                    resolve();
+                } catch (e) {
+                    reject(e);
+                }
+            },
+        ),
+    );
+}
+
 class HistoryStore {
     constructor(uuid) {
-        this._cacheDir = GLib.build_filenamev([GLib.get_user_cache_dir(), uuid]);
-        this._imagesDir = GLib.build_filenamev([this._cacheDir, 'images']);
-        this._indexPath = GLib.build_filenamev([this._cacheDir, 'history.json']);
-        // Shared by every async operation the store starts, and by the pixbuf
-        // decode the indicator runs on bytes headed for this store. A fresh
-        // store — and so a fresh cancellable — is built on every enable().
+        this._dir = GLib.build_filenamev([GLib.get_user_data_dir(), uuid]);
+        this._imagesDir = GLib.build_filenamev([this._dir, 'images']);
+        this._indexPath = GLib.build_filenamev([this._dir, 'history.json']);
+        this._backupPath = GLib.build_filenamev([this._dir, 'history.backup.json']);
+        // Releases before December 2026 kept the history in the cache directory.
+        this._oldDir = GLib.build_filenamev([GLib.get_user_cache_dir(), uuid]);
+        // Set when the saved history could not be read: nothing may replace it.
+        this._blocked = false;
+        // Shared by the reads and image writes the store starts. A fresh store — and
+        // so a fresh cancellable — is built on every enable().
         this.cancellable = new Gio.Cancellable();
         this._ensureDirs();
     }
 
     _ensureDirs() {
-        // Restrict existing caches as well as new ones, including older files inside.
-        for (const dir of [this._cacheDir, this._imagesDir]) {
+        // Restrict existing directories as well as new ones, including older files inside.
+        for (const dir of [this._dir, this._imagesDir]) {
             if (
                 GLib.file_test(dir, GLib.FileTest.IS_SYMLINK) ||
                 GLib.mkdir_with_parents(dir, 0o700) !== 0 ||
                 GLib.chmod(dir, 0o700) !== 0
             )
-                throw Error('Cannot secure clipboard cache directory');
+                throw Error('Cannot secure clipboard data directory');
         }
     }
 
-    _validEntry(entry) {
+    _validEntry(entry, imagesDir) {
         if (
             !entry ||
             typeof entry.id !== 'string' ||
@@ -1046,75 +681,206 @@ class HistoryStore {
             return typeof entry.text === 'string' && entry.text.length <= MAX_TEXT_LENGTH;
         if (entry.type !== 'image' || !IMAGE_MIME_TYPES.includes(entry.mimeType ?? 'image/png'))
             return false;
-        const path = GLib.build_filenamev([this._imagesDir, entry.id + '.png']);
+        const path = GLib.build_filenamev([imagesDir, entry.id + '.png']);
         return entry.imagePath === path && !GLib.file_test(path, GLib.FileTest.IS_SYMLINK);
     }
 
-    loadIndexAsync(callback) {
-        const file = Gio.File.new_for_path(this._indexPath);
-        file.load_contents_async(this.cancellable, (source, res) => {
-            if (this.cancellable.is_cancelled()) return;
-            let entries;
-            try {
-                const [, contents] = source.load_contents_finish(res);
-                entries = JSON.parse(new TextDecoder().decode(contents));
-            } catch (e) {
-                if (isCancelled(e)) return;
-                entries = [];
+    /** Returns null when the file does not exist. Any other read error throws. */
+    async _readIndex(path, imagesDir) {
+        let bytes;
+        try {
+            bytes = await readFile(path, this.cancellable);
+        } catch (e) {
+            if (missing(e)) return null;
+            throw e;
+        }
+        let list = null;
+        try {
+            list = JSON.parse(new TextDecoder().decode(bytes.toArray()));
+        } catch {}
+        if (!Array.isArray(list)) return { bytes, entries: [], unreadable: true, damaged: true };
+        const seen = new Set();
+        const entries = list.filter(e => {
+            if (!this._validEntry(e, imagesDir) || seen.has(e.id)) return false;
+            seen.add(e.id);
+            return true;
+        });
+        return { bytes, entries, unreadable: false, damaged: entries.length !== list.length };
+    }
+
+    /** Resolves to {entries, changed, notice}. changed asks the caller to save. */
+    async load() {
+        await lastWrite;
+        try {
+            const index = await this._readIndex(this._indexPath, this._imagesDir);
+            if (index && !index.damaged) {
+                this._saved = index.bytes;
+                return { entries: index.entries, changed: false };
             }
-            callback(Array.isArray(entries) ? entries.filter(e => this._validEntry(e)) : []);
+            if (index) {
+                // Keep the damaged file. Only then may a new index take its place.
+                const copy = 'history.damaged-' + Date.now() + '.json';
+                await writeFile(GLib.build_filenamev([this._dir, copy]), index.bytes);
+            }
+            const backup = await this._readIndex(this._backupPath, this._imagesDir);
+            if ((!index || index.unreadable) && backup && !backup.unreadable)
+                return {
+                    entries: backup.entries,
+                    changed: true,
+                    notice: 'The history file was damaged. Restored the previous version.',
+                };
+            if (index) {
+                // A valid JSON array can still contain a broken row. Keep the
+                // readable rows and recover missing pins from the last backup.
+                const ids = new Set(index.entries.map(entry => entry.id));
+                const pins = backup?.entries.filter(entry => entry.pinned && !ids.has(entry.id)) ?? [];
+                return {
+                    entries: [...index.entries, ...pins],
+                    changed: true,
+                    notice: 'Some of the history could not be read. The damaged file was kept.',
+                };
+            }
+            return await this._importOld();
+        } catch (e) {
+            this._blocked = true;
+            throw e;
+        }
+    }
+
+    /** Copies the history out of the cache directory. The original stays untouched. */
+    async _importOld() {
+        const oldImages = GLib.build_filenamev([this._oldDir, 'images']);
+        const old = await this._readIndex(
+            GLib.build_filenamev([this._oldDir, 'history.json']),
+            oldImages,
+        );
+        if (!old) return { entries: [], changed: false };
+        const entries = [];
+        for (const entry of old.entries) {
+            if (entry.type === 'image') {
+                const path = GLib.build_filenamev([this._imagesDir, entry.id + '.png']);
+                try {
+                    await writeFile(path, await readFile(entry.imagePath, this.cancellable));
+                } catch (e) {
+                    if (missing(e)) continue;
+                    throw e;
+                }
+                entry.imagePath = path;
+            }
+            entries.push(entry);
+        }
+        return {
+            entries,
+            changed: true,
+            notice: old.damaged ? 'Some of the old history could not be read. It was left in place.' : '',
+        };
+    }
+
+    /** Mirror pin changes and explicit removals in both copies immediately. */
+    saveIndexAsync(entries, mirror = false) {
+        if (this._blocked) return;
+        // Coalesce writes so a slower old snapshot cannot replace a newer one.
+        this._queued = entries;
+        this._mirror ||= mirror;
+        if (this._saving) return;
+        this._saving = true;
+        const write = Promise.resolve(lastWrite).then(() => this._flush());
+        lastWrite = write;
+        write.then(() => {
+            if (lastWrite === write) lastWrite = null;
         });
     }
 
-    saveIndexAsync(entries) {
-        // Coalesce writes so a slower old snapshot cannot replace a newer one.
-        this._queued = entries;
-        if (!this._saving) this._flush();
+    async _flush() {
+        while (this._queued) {
+            const bytes = new GLib.Bytes(new TextEncoder().encode(JSON.stringify(this._queued)));
+            const mirror = this._mirror;
+            this._queued = null;
+            this._mirror = false;
+            try {
+                await writeFile(this._indexPath, bytes);
+                // First import and pin changes need a recoverable backup immediately.
+                const backup = mirror || !this._saved ? bytes : this._saved;
+                this._saved = bytes;
+                await writeFile(this._backupPath, backup);
+            } catch (e) {
+                reportError('could not save history', e);
+            }
+        }
+        this._saving = false;
     }
 
-    _flush() {
-        const bytes = new GLib.Bytes(new TextEncoder().encode(JSON.stringify(this._queued)));
-        this._queued = null;
-        this._saving = true;
-        Gio.File.new_for_path(this._indexPath).replace_contents_bytes_async(
-            bytes,
-            null,
-            false,
-            Gio.FileCreateFlags.REPLACE_DESTINATION | Gio.FileCreateFlags.PRIVATE,
-            this.cancellable,
-            (file, result) => {
-                this._saving = false;
-                try {
-                    file.replace_contents_finish(result);
-                } catch (e) {
-                    if (!isCancelled(e)) reportError('could not save history', e);
+    async _cloneScreenshot(path, bytes, copiedAt) {
+        const cp = GLib.find_program_in_path('cp');
+        if (!cp) return false;
+        const pictures = GLib.get_user_special_dir(GLib.UserDirectory.DIRECTORY_PICTURES) ??
+            GLib.get_home_dir();
+        const dir = GLib.build_filenamev([pictures, dgettext('gnome-shell', 'Screenshots')]);
+        const template = dgettext('gnome-shell', 'Screenshot From %s');
+        const temp = path + '.' + GLib.uuid_string_random();
+        try {
+            // GNOME saves the same PNG to disk just after offering it to the clipboard.
+            // Match recent names only, including GNOME's same-second collision suffixes.
+            for (const offset of [0, -1, 1, -2]) {
+                const stamp = GLib.DateTime.new_from_unix_local(Math.floor(copiedAt / 1000) + offset);
+                const name = template.replace('%s', stamp.format('%Y-%m-%d %H-%M-%S'));
+                for (let i = 0; i < 4; i++) {
+                    if (this.cancellable.is_cancelled()) return false;
+                    const source = GLib.build_filenamev([dir, name + (i ? '-' + i : '') + '.png']);
+                    const file = Gio.File.new_for_path(source);
+                    const info = await new Promise((resolve, reject) =>
+                        file.query_info_async('standard::type,standard::size',
+                            Gio.FileQueryInfoFlags.NOFOLLOW_SYMLINKS, GLib.PRIORITY_DEFAULT,
+                            this.cancellable, (f, res) => {
+                                try {
+                                    resolve(f.query_info_finish(res));
+                                } catch (error) {
+                                    if (missing(error)) resolve(null);
+                                    else reject(error);
+                                }
+                            }));
+                    if (!info) break;
+                    if (info.get_file_type() !== Gio.FileType.REGULAR ||
+                        info.get_size() !== bytes.get_size()) continue;
+                    await runHelper([cp, '--reflink=always', '--', source, temp], this.cancellable);
+                    if (this.cancellable.is_cancelled()) return false;
+                    // Verify the private clone itself so edits or replacement of the
+                    // source during matching cannot put different bytes in history.
+                    if (GLib.chmod(temp, 0o600) !== 0) return false;
+                    const snapshot = await readFile(temp, this.cancellable);
+                    if (this.cancellable.is_cancelled()) return false;
+                    if (snapshot.equal(bytes)) return GLib.rename(temp, path) === 0;
+                    GLib.unlink(temp);
                 }
-                if (this._queued && !this.cancellable.is_cancelled()) this._flush();
-            },
-        );
+            }
+        } catch {
+            // Unsupported filesystems, missing tools, and disappearing screenshots
+            // all fall back to writing the original clipboard bytes.
+        } finally {
+            GLib.unlink(temp);
+        }
+        return false;
     }
 
-    saveImageAsync(id, bytes, callback) {
+    async saveImageAsync(id, bytes, mimeType, copiedAt, callback) {
+        if (this._blocked) {
+            callback(null);
+            return;
+        }
         const path = GLib.build_filenamev([this._imagesDir, `${id}.png`]);
-        const file = Gio.File.new_for_path(path);
-        file.replace_contents_bytes_async(
-            bytes,
-            null,
-            false,
-            Gio.FileCreateFlags.REPLACE_DESTINATION | Gio.FileCreateFlags.PRIVATE,
-            this.cancellable,
-            (source, res) => {
-                try {
-                    source.replace_contents_finish(res);
-                } catch (e) {
-                    if (isCancelled(e)) return;
-                    reportError('could not save the image', e);
-                    callback(null);
-                    return;
-                }
-                if (!this.cancellable.is_cancelled()) callback(path);
-            },
-        );
+        const cloned = mimeType === 'image/png' && await this._cloneScreenshot(path, bytes, copiedAt);
+        if (this.cancellable.is_cancelled()) return;
+        if (!cloned) {
+            try {
+                await writeFile(path, bytes, this.cancellable);
+            } catch (error) {
+                if (isCancelled(error)) return;
+                reportError('could not save the image', error);
+                callback(null);
+                return;
+            }
+        }
+        if (!this.cancellable.is_cancelled()) callback(path);
     }
 
     readImageBytes(entry, callback) {
@@ -1134,7 +900,7 @@ class HistoryStore {
         const path = GLib.build_filenamev([this._imagesDir, `${id}.png`]);
         Gio.File.new_for_path(path).delete_async(
             GLib.PRIORITY_DEFAULT,
-            this.cancellable,
+            null, // Finish even when the store is being destroyed
             (source, res) => {
                 try {
                     source.delete_finish(res);
@@ -1161,6 +927,7 @@ const ShellRefinementsHistoryItem = GObject.registerClass(
         Signals: {
             'pin-toggled': {},
             'delete-requested': {},
+            'dimensions-needed': {},
         },
     },
     class ShellRefinementsHistoryItem extends PopupMenu.PopupBaseMenuItem {
@@ -1186,21 +953,58 @@ const ShellRefinementsHistoryItem = GObject.registerClass(
         }
 
         _buildImagePreview() {
-            const icon = new St.Icon({
-                gicon: Gio.icon_new_for_string(this.entry.imagePath),
-                icon_size: THUMBNAIL_ICON_SIZE,
+            this.add_style_class_name('shell-refinements-clip-image-row');
+            this._preview = new St.Bin({
                 style_class: 'shell-refinements-clip-thumbnail',
-            });
-            this.add_child(icon);
-
-            const caption = imageTime(this.entry.timestamp);
-            const label = new St.Label({
-                text: caption,
                 y_align: Clutter.ActorAlign.CENTER,
-                x_expand: true,
             });
-            this.add_child(label);
+            this.add_child(this._preview);
+            const info = new St.BoxLayout({
+                ...VERTICAL_BOX, x_expand: true, y_align: Clutter.ActorAlign.CENTER,
+                style_class: 'shell-refinements-clip-image-info',
+            });
+            const label = new St.Label({ text: imageTime(this.entry.timestamp) });
+            info.add_child(label);
             this.label_actor = label;
+            this._resolution = new St.Label({ style_class: 'shell-refinements-clip-resolution' });
+            this.updateResolution();
+            info.add_child(this._resolution);
+            this.add_child(info);
+        }
+
+        updateResolution() {
+            const { width, height } = this.entry;
+            this._resolution.visible = !!(width && height);
+            if (this._resolution.visible) this._resolution.text = width + ' × ' + height;
+        }
+
+        showPreview(needed) {
+            if (!needed) {
+                this._preview.child?.destroy();
+                return;
+            }
+            if (this._preview.child) return;
+            const { width, height } = this.entry;
+            if (!(width > 0 && height > 0)) {
+                // Imported images can predate dimension tracking. Probe only visible files.
+                if (!this._probed) {
+                    this._probed = true;
+                    this.emit('dimensions-needed');
+                }
+                return;
+            }
+            // St scales the decoded content to the requested rectangle. Fit the
+            // rectangle first, then center the result inside the fixed column.
+            const fit = Math.min(PREVIEW_WIDTH / width, PREVIEW_HEIGHT / height);
+            const w = Math.max(1, Math.round(width * fit));
+            const h = Math.max(1, Math.round(height * fit));
+            const scale = St.ThemeContext.get_for_stage(global.stage).scale_factor;
+            const texture = St.TextureCache.get_default().load_file_async(
+                Gio.File.new_for_path(this.entry.imagePath), w, h, scale, this.get_resource_scale());
+            texture.content_gravity = Clutter.ContentGravity.RESIZE_ASPECT;
+            texture.x_align = texture.y_align = Clutter.ActorAlign.CENTER;
+            texture.set_size(w * scale, h * scale);
+            this._preview.child = texture;
         }
 
         _buildTextPreview() {
@@ -1225,6 +1029,7 @@ const ShellRefinementsHistoryItem = GObject.registerClass(
             });
             this._pinButton = new St.Button({
                 child: pinIcon,
+                accessible_name: 'Pin item',
                 style_class: 'shell-refinements-clip-icon-button',
                 can_focus: true,
                 toggle_mode: true,
@@ -1233,13 +1038,16 @@ const ShellRefinementsHistoryItem = GObject.registerClass(
             this._pinButton.connect('clicked', () => {
                 this.entry.pinned = this._pinButton.checked;
                 pinIcon.icon_name = this.entry.pinned ? 'starred-symbolic' : 'non-starred-symbolic';
+                this._deleteButton.visible = !this.entry.pinned;
                 this.emit('pin-toggled');
             });
             this.add_child(this._pinButton);
         }
 
         _buildDeleteButton() {
-            const deleteButton = new St.Button({
+            this._deleteButton = new St.Button({
+                accessible_name: 'Delete item',
+                visible: !this.entry.pinned,
                 child: new St.Icon({
                     icon_name: 'edit-delete-symbolic',
                     style_class: 'popup-menu-icon',
@@ -1247,8 +1055,8 @@ const ShellRefinementsHistoryItem = GObject.registerClass(
                 style_class: 'shell-refinements-clip-icon-button',
                 can_focus: true,
             });
-            deleteButton.connect('clicked', () => this.emit('delete-requested'));
-            this.add_child(deleteButton);
+            this._deleteButton.connect('clicked', () => this.emit('delete-requested'));
+            this.add_child(this._deleteButton);
         }
     },
 );
@@ -1270,10 +1078,10 @@ const ShellRefinementsClipboardIndicator = GObject.registerClass(
             this._loading = true;
             this._imageEpoch = 0;
             this._entries = []; // In-memory model: an array of text and image entries
-            this._renderedTextItems = [];
-            this._renderedImageItems = [];
+            this._rows = new Map(); // Entry id to menu row
+            this._order = { text: [], image: [] }; // Row ids as currently shown
+            this._rowsId = 0;
             this._pinnedOnly = false;
-            this._recentOnly = false;
             this._activeTab = 'text'; // 'text' | 'images' | 'emoji' | 'kaomoji' | 'symbols'
 
             this.add_child(
@@ -1284,7 +1092,7 @@ const ShellRefinementsClipboardIndicator = GObject.registerClass(
             this._limitId = this._settings.connect('changed::max-history-size', () => {
                 this._trimHistory();
                 this._persist();
-                this._rebuildList();
+                this._updateRows();
             });
             this._connectWatcher();
             this._loadHistory();
@@ -1305,8 +1113,7 @@ const ShellRefinementsClipboardIndicator = GObject.registerClass(
                     checked: i === 0,
                 });
                 button.connect('clicked', () => {
-                    if (this._activeTab === 'emoji') this._recentOnly = i === 1;
-                    else this._pinnedOnly = i === 1;
+                    this._pinnedOnly = i === 1;
                     this._scrollView.vadjustment.value = 0;
                     this._applyFilter();
                 });
@@ -1336,6 +1143,10 @@ const ShellRefinementsClipboardIndicator = GObject.registerClass(
                 vscrollbar_policy: St.PolicyType.AUTOMATIC,
             });
             this._scrollView.set_child(pagesBox);
+            this._previewId = 0;
+            const adjustment = this._scrollView.vadjustment;
+            this._previewSignals = ['value', 'page-size', 'upper'].map(key =>
+                adjustment.connect('notify::' + key, () => this._queuePreviews()));
             this.menu.box.add_child(this._scrollView);
 
             this._emptyLabel = new St.Label({
@@ -1353,9 +1164,11 @@ const ShellRefinementsClipboardIndicator = GObject.registerClass(
 
             this._menuStateId = this.menu.connect('open-state-changed', (menu, isOpen) => {
                 if (isOpen) {
-                    this._refreshImageTimes();
-                    this._searchEntry.set_text('');
-                    this._applyFilter();
+                    // Opening during a large import must not build every remaining row.
+                    this._syncRows(4);
+                    if (this._activeTab === 'images') this._refreshImageTimes();
+                    if (this._searchEntry.get_text()) this._searchEntry.set_text('');
+                    else this._applyFilter();
                 }
             });
         }
@@ -1421,21 +1234,14 @@ const ShellRefinementsClipboardIndicator = GObject.registerClass(
 
         _filterCharacters(query) {
             const tab = this._activeTab;
-            const box = { emoji: this._emojiBox, kaomoji: this._kaomojiBox, symbols: this._symbolsBox }[
-                tab
-            ];
-            const recent =
-                tab === 'emoji' && !this._recentOnly ? [] : this._settings.get_strv('recent-' + tab);
-            const signature = JSON.stringify([query, recent, tab === 'emoji' && this._recentOnly]);
+            const faces = tab === 'kaomoji';
+            const box = faces ? this._kaomojiBox : this._symbolsBox;
+            const recent = this._settings.get_strv('recent-' + tab);
+            const signature = JSON.stringify([query, recent]);
             if (box._signature === signature) return box._hasItems;
             box._signature = signature;
             box.destroy_all_children();
-            const faces = tab === 'kaomoji';
-            const groups = faces
-                ? [{ name: 'Kaomoji', emojis: KAOMOJI_LIST }]
-                : tab === 'symbols'
-                  ? SYMBOL_CATEGORIES
-                  : EMOJI_CATEGORIES;
+            const groups = faces ? [{ name: 'Kaomoji', emojis: KAOMOJI_LIST }] : SYMBOL_CATEGORIES;
             const words = query.split(/\s+/);
             const matches = (glyph, name) => {
                 const description = faces ? FACES[KAOMOJI_LIST.indexOf(glyph)] : CHAR_NAMES[glyph];
@@ -1444,14 +1250,7 @@ const ShellRefinementsClipboardIndicator = GObject.registerClass(
             };
             let count = 0;
             const recents = { name: 'Recently used', emojis: recent };
-            const sections =
-                tab === 'emoji'
-                    ? this._recentOnly
-                        ? [recents]
-                        : groups
-                    : query
-                      ? groups
-                      : [recents, ...groups];
+            const sections = query ? groups : [recents, ...groups];
             for (const group of sections) {
                 const items = group.emojis.filter(c => matches(c, group.name));
                 if (!items.length) continue;
@@ -1550,6 +1349,7 @@ const ShellRefinementsClipboardIndicator = GObject.registerClass(
             if (this._activeTab === tabId) return;
 
             this._activeTab = tabId;
+            if (tabId === 'images') this._refreshImageTimes();
             this._searchEntry.set_text('');
             this._scrollView.vadjustment.value = 0;
             for (const [id, button] of Object.entries(this._tabButtons)) button.checked = id === tabId;
@@ -1563,15 +1363,20 @@ const ShellRefinementsClipboardIndicator = GObject.registerClass(
         _updateTabVisibility() {
             this._textSection.actor.visible = this._activeTab === 'text';
             this._imageSection.actor.visible = this._activeTab === 'images';
+            if (this._imageSection.actor.visible)
+                this._scrollView.add_style_class_name('shell-refinements-clip-images');
+            else
+                this._scrollView.remove_style_class_name('shell-refinements-clip-images');
             this._emojiBox.visible = this._activeTab === 'emoji';
             this._kaomojiBox.visible = this._activeTab === 'kaomoji';
             this._symbolsBox.visible = this._activeTab === 'symbols';
-            this._scopeButtons[1].label = this._activeTab === 'emoji' ? 'Recents' : 'Pinned';
-            this._scope.visible = ['text', 'images', 'emoji'].includes(this._activeTab);
+            this._clearAction.label.text = this._activeTab === 'images'
+                ? 'Clear unpinned images' : 'Clear unpinned text';
+            this._scope.visible = ['text', 'images'].includes(this._activeTab);
             this._searchEntry.hint_text = {
                 text: 'Search copied text…',
                 images: 'Time, date, format or dimensions…',
-                emoji: 'Search emoji…',
+                emoji: 'Search all emoji by name or flag…',
                 kaomoji: 'Search by mood…',
                 symbols: 'Search symbols…',
             }[this._activeTab];
@@ -1604,14 +1409,14 @@ const ShellRefinementsClipboardIndicator = GObject.registerClass(
                 this._trimHistory();
             }
             this._persist();
-            this._rebuildList();
+            this._updateRows();
         }
 
         _onImageCopied(bytes, mimeType) {
             const epoch = this._imageEpoch;
             const copiedAt = Date.now();
             const id = nextId();
-            this._store.saveImageAsync(id, bytes, imagePath => {
+            this._store.saveImageAsync(id, bytes, mimeType, copiedAt, imagePath => {
                 if (!imagePath) return;
 
                 if (epoch !== this._imageEpoch || !this._watcher.enableImages) {
@@ -1628,7 +1433,7 @@ const ShellRefinementsClipboardIndicator = GObject.registerClass(
                 });
                 this._trimHistory();
                 this._persist();
-                this._rebuildList();
+                this._updateRows();
 
                 this._readImageDimensions(imagePath, id);
             });
@@ -1644,6 +1449,7 @@ const ShellRefinementsClipboardIndicator = GObject.registerClass(
                     if (!entry) return;
                     entry.width = width;
                     entry.height = height;
+                    this._rows.get(id)?.updateResolution();
                     this._persist();
                     if (this._activeTab === 'images') this._applyFilter();
                 } catch (error) {
@@ -1674,7 +1480,7 @@ const ShellRefinementsClipboardIndicator = GObject.registerClass(
                     )
                         return;
                     this._watcher.setImage(bytes, entry.mimeType ?? 'image/png');
-                    this._schedulePaste();
+                    this._schedulePaste(true);
                 });
             } else {
                 this._watcher.setText(entry.text);
@@ -1682,21 +1488,22 @@ const ShellRefinementsClipboardIndicator = GObject.registerClass(
             }
         }
 
-        _schedulePaste() {
-            this._extension.schedulePaste(PASTE_DELAY_MS);
+        _schedulePaste(image = false) {
+            this._extension.schedulePaste(PASTE_DELAY_MS, image);
         }
 
         _onPinToggled() {
             this._trimHistory();
-            this._persist();
-            this._rebuildList();
+            this._persist(true);
+            this._updateRows();
         }
 
         _onDeleteRequested(entry) {
+            if (entry.pinned) return;
             this._entries = this._entries.filter(e => e.id !== entry.id);
             if (entry.type === 'image') this._store.deleteImageAsync(entry.id);
-            this._persist();
-            this._rebuildList();
+            this._persist(true);
+            this._updateRows();
         }
 
         /** Clears only the active tab, text or images, rather than both at once.
@@ -1709,8 +1516,8 @@ const ShellRefinementsClipboardIndicator = GObject.registerClass(
             for (const e of toRemove) {
                 if (e.type === 'image') this._store.deleteImageAsync(e.id);
             }
-            this._persist();
-            this._rebuildList();
+            this._persist(true);
+            this._updateRows();
         }
 
         _trimHistory() {
@@ -1728,87 +1535,192 @@ const ShellRefinementsClipboardIndicator = GObject.registerClass(
             this._entries = this._entries.filter(e => !toRemoveIds.has(e.id));
         }
 
-        _persist() {
-            if (!this._loading) this._store.saveIndexAsync(this._entries);
+        _persist(mirror = false) {
+            if (!this._loading) this._store.saveIndexAsync(this._entries, mirror);
         }
 
-        _loadHistory() {
-            this._store.loadIndexAsync(entries => {
-                this._loading = false;
-                const pending = this._entries.length;
-                const texts = new Set(this._entries.filter(e => e.type === 'text').map(e => e.text));
-                for (const entry of entries) {
-                    if (entry.type === 'text' && texts.has(entry.text)) {
-                        if (entry.pinned) this._entries.find(e => e.text === entry.text).pinned = true;
-                    } else this._entries.push(entry);
-                }
-                this._trimHistory();
-                if (pending || this._entries.length !== entries.length) this._persist();
-                this._rebuildList();
-            });
+        async _loadHistory() {
+            const store = this._store;
+            let result;
+            try {
+                result = await store.load();
+            } catch (e) {
+                if (store.cancellable.is_cancelled()) return;
+                reportError('could not open the history', e);
+                result = {
+                    entries: [],
+                    changed: false,
+                    notice: 'The saved history could not be opened. It was left unchanged and new copies will not be saved.',
+                };
+            }
+            if (store.cancellable.is_cancelled()) return;
+            const { entries, changed, notice } = result;
+            if (notice) Main.notifyError('Clipboard history', notice);
+            this._loading = false;
+            const pending = this._entries.length;
+            const texts = new Set(this._entries.filter(e => e.type === 'text').map(e => e.text));
+            for (const entry of entries) {
+                if (entry.type === 'text' && texts.has(entry.text)) {
+                    if (entry.pinned) this._entries.find(e => e.text === entry.text).pinned = true;
+                } else this._entries.push(entry);
+            }
+            this._trimHistory();
+            if (changed || pending || this._entries.length !== entries.length) this._persist(true);
+            // Rows built while loading may show an outdated pin.
+            for (const row of this._rows.values()) row.destroy();
+            this._rows.clear();
+            this._order = { text: [], image: [] };
+            this._updateRows();
         }
 
         // -------------------- List rendering --------------------
 
+        // Only decode previews for the viewport and one neighboring row on each side.
+        // Coalesce allocation and scroll notifications before looking at row geometry.
+        _queuePreviews() {
+            if (this._previewId || !this.menu.isOpen || this._activeTab !== 'images') return;
+            this._previewId = GLib.idle_add_once(GLib.PRIORITY_DEFAULT_IDLE, () => {
+                this._previewId = 0;
+                if (!this.menu.isOpen || this._activeTab !== 'images') return;
+                const { value, page_size } = this._scrollView.vadjustment;
+                for (const id of this._order.image) {
+                    const row = this._rows.get(id);
+                    const near = row.mapped && row.height > 0 && row.y + 2 * row.height > value &&
+                        row.y < value + page_size + row.height;
+                    row.showPreview(near);
+                }
+            });
+        }
+
         _refreshImageTimes() {
             const now = new Date();
             const counts = new Map();
-            for (const { entry } of this._renderedImageItems) {
+            const items = this._rowsOf('image');
+            for (const { entry } of items) {
                 const key = Math.floor(entry.timestamp / 60000);
                 counts.set(key, (counts.get(key) ?? 0) + 1);
             }
-            for (const item of this._renderedImageItems) {
+            for (const item of items) {
                 const stamp = item.entry.timestamp;
                 item.label_actor.text = imageTime(stamp, counts.get(Math.floor(stamp / 60000)) > 1, now);
             }
         }
 
-        _rebuildList() {
-            this._textSection.removeAll();
-            this._imageSection.removeAll();
-            this._renderedTextItems = [];
-            this._renderedImageItems = [];
+        _rowsOf(type) {
+            return this._order[type].map(id => this._rows.get(id));
+        }
 
-            const sortFn = (a, b) => b.timestamp - a.timestamp;
+        // Each edit invalidates the pending order. Resume the same pass across
+        // idle slices so a large initial load only sorts and scans once.
+        _updateRows() {
+            this._pendingRows = this._reconcileRows();
+            if (this.menu.isOpen) {
+                const done = this._syncRows(2);
+                this._refreshHistory();
+                if (done) return;
+            }
+            this._rowsId ||= GLib.idle_add(GLib.PRIORITY_LOW, () => {
+                const done = this._syncRows(1);
+                if (this.menu.isOpen && (done || this._rows.size % 8 === 0))
+                    this._refreshHistory();
+                if (!done) return GLib.SOURCE_CONTINUE;
+                this._rowsId = 0;
+                return GLib.SOURCE_REMOVE;
+            });
+        }
 
-            const addRow = (entry, section, renderedList) => {
-                const item = new ShellRefinementsHistoryItem(entry);
-                item.connect('activate', () => this._onItemActivated(entry));
-                item.connect('pin-toggled', () => this._onPinToggled());
-                item.connect('delete-requested', () => this._onDeleteRequested(entry));
-                section.addMenuItem(item);
-                renderedList.push(item);
-            };
+        _refreshHistory() {
+            if (this._activeTab === 'images') this._refreshImageTimes();
+            if (this._activeTab === 'images' || this._activeTab === 'text') this._applyFilter();
+        }
 
-            for (const entry of this._entries.filter(e => e.type === 'text').sort(sortFn))
-                addRow(entry, this._textSection, this._renderedTextItems);
+        _syncRows(limit) {
+            while (this._pendingRows && limit-- > 0) {
+                if (this._pendingRows.next().done) this._pendingRows = null;
+            }
+            return !this._pendingRows;
+        }
 
-            for (const entry of this._entries.filter(e => e.type === 'image').sort(sortFn))
-                addRow(entry, this._imageSection, this._renderedImageItems);
-            this._refreshImageTimes();
+        *_reconcileRows() {
+            const live = new Set(this._entries.map(e => e.id));
+            for (const [id, row] of this._rows) {
+                if (live.has(id)) continue;
+                this._rows.delete(id);
+                for (const order of Object.values(this._order)) {
+                    const at = order.indexOf(id);
+                    if (at >= 0) order.splice(at, 1);
+                }
+                row.destroy();
+            }
+            for (const [type, section] of [
+                ['text', this._textSection],
+                ['image', this._imageSection],
+            ]) {
+                const order = this._order[type];
+                const entries = this._entries
+                    .filter(e => e.type === type)
+                    .sort((a, b) => b.timestamp - a.timestamp);
+                for (const [i, entry] of entries.entries()) {
+                    if (order[i] === entry.id) continue;
+                    const row = this._rows.get(entry.id);
+                    if (row) {
+                        order.splice(order.indexOf(entry.id), 1);
+                        section.moveMenuItem(row, i);
+                    } else {
+                        section.addMenuItem(this._createRow(entry), i < order.length ? i : undefined);
+                    }
+                    order.splice(i, 0, entry.id);
+                    if (!row) yield;
+                }
+            }
+            return true;
+        }
 
-            this._updateTabVisibility();
+        _createRow(entry) {
+            const row = new ShellRefinementsHistoryItem(entry);
+            // A row created between filter passes should never flash in a filtered view.
+            if (this.menu.isOpen && (this._pinnedOnly || this._searchEntry.get_text()))
+                row.visible = false;
+            row.connect('activate', () => this._onItemActivated(entry));
+            row.connect('pin-toggled', () => this._onPinToggled());
+            row.connect('delete-requested', () => this._onDeleteRequested(entry));
+            if (entry.type === 'image') {
+                row.connect('notify::allocation', () => this._queuePreviews());
+                row.connect('dimensions-needed', () => this._readImageDimensions(entry.imagePath, entry.id));
+            }
+            this._rows.set(entry.id, row);
+            return row;
         }
 
         _applyFilter() {
             const query = this._searchEntry.get_text().trim().toLowerCase();
             const history = ['text', 'images'].includes(this._activeTab);
             this._clearAction.visible = false;
-            const recent = this._activeTab === 'emoji' && this._recentOnly;
-            const secondary = history ? this._pinnedOnly : recent;
-            this._scopeButtons.forEach((b, i) => (b.checked = (i === 1) === secondary));
-            if (!history) {
-                this._emptyLabel.visible = !this._filterCharacters(query);
-                this._emptyLabel.text =
-                    recent && !query ? 'No recent emoji yet' : 'No matching characters';
+            if (this._activeTab === 'emoji') {
+                this._emptyLabel.visible = false;
+                this._picker ??= new EmojiPicker(this._emojiBox, this._settings,
+                    glyph => this._onGlyphActivated(glyph), () => this._searchEntry.set_text(''));
+                this._picker.filter(query);
                 return;
             }
+            if (!history) {
+                this._emptyLabel.visible = !this._filterCharacters(query);
+                this._emptyLabel.text = 'No matching characters';
+                return;
+            }
+            this._scopeButtons.forEach((b, i) => (b.checked = (i === 1) === this._pinnedOnly));
             const images = this._activeTab === 'images';
-            const items = images ? this._renderedImageItems : this._renderedTextItems;
+            if (images) this._queuePreviews();
+            const items = this._rowsOf(images ? 'image' : 'text');
             let count = 0;
             for (const item of items) {
                 const e = item.entry;
-                const date = new Date(e.timestamp);
+                if (!query || (this._pinnedOnly && !e.pinned)) {
+                    item.visible = !this._pinnedOnly || e.pinned;
+                    if (item.visible) count++;
+                    continue;
+                }
+                const date = images ? new Date(e.timestamp) : null;
                 const index = images
                     ? [
                           'image',
@@ -1825,8 +1737,7 @@ const ShellRefinementsClipboardIndicator = GObject.registerClass(
                               String(date.getDate()).padStart(2, '0'),
                       ].join(' ')
                     : e.text;
-                item.visible =
-                    (!this._pinnedOnly || e.pinned) && (!query || index.toLowerCase().includes(query));
+                item.visible = index.toLowerCase().includes(query);
                 if (item.visible) count++;
             }
             this._clearAction.visible =
@@ -1846,6 +1757,13 @@ const ShellRefinementsClipboardIndicator = GObject.registerClass(
             // there; only these handlers and the references are dropped here.
             for (const id of this._watcherIds) this._watcher.disconnect(id);
             this._settings.disconnect(this._limitId);
+            for (const id of this._previewSignals) this._scrollView.vadjustment.disconnect(id);
+            this._previewSignals = [];
+            if (this._previewId) GLib.Source.remove(this._previewId);
+            this._previewId = 0;
+            if (this._rowsId) GLib.Source.remove(this._rowsId);
+            this._rowsId = 0;
+            this._pendingRows = null;
             this._watcherIds = [];
 
             if (this._menuStateId) {
@@ -1901,6 +1819,7 @@ export default class ClipboardHistoryExtension {
         this.store?.destroy();
 
         if (this._binding) Main.wm.removeKeybinding('toggle-shortcut');
+        this._binding = null;
 
         this._removePasteTimeouts();
 
@@ -1942,7 +1861,7 @@ export default class ClipboardHistoryExtension {
 
     /** Pastes into the focused application after a short delay, giving
      * keyboard focus time to return there once the menu has closed. */
-    schedulePaste(delayMs) {
+    schedulePaste(delayMs, image = false) {
         this._removePasteTimeouts();
         const target = global.display.focus_window;
         const revision = this.watcher.revision;
@@ -1954,21 +1873,35 @@ export default class ClipboardHistoryExtension {
                 !Main.overview.visible &&
                 revision === this.watcher.revision
             )
-                this.simulatePaste();
+                this.simulatePaste(!image && this._usesShift(target));
         });
     }
 
-    simulatePaste() {
+    /** Images always use Ctrl+V: terminals cannot paste them, but programs
+     * running inside a terminal can read them on that shortcut. */
+    _usesShift(window) {
+        if (this._settings.get_int('terminal-paste') !== 0) return false;
+        const app = Shell.WindowTracker.get_default().get_window_app(window);
+        return [
+            app?.get_id()?.replace(/\.desktop$/, ''),
+            window.get_wm_class(),
+            window.get_wm_class_instance(),
+        ].some(id => id && TERMINALS.has(id.toLowerCase()));
+    }
+
+    simulatePaste(shift = false) {
         const seat = global.stage.context.get_backend().get_default_seat();
         this._virtualKeyboard ??= seat.create_virtual_device(Clutter.InputDeviceType.KEYBOARD_DEVICE);
         // Send a complete chord in one turn so disable cannot interrupt a key release.
         const send = (key, state) =>
             this._virtualKeyboard.notify_keyval(GLib.get_monotonic_time(), key, state);
         send(Clutter.KEY_Control_L, Clutter.KeyState.PRESSED);
+        if (shift) send(Clutter.KEY_Shift_L, Clutter.KeyState.PRESSED);
         try {
             send(Clutter.KEY_v, Clutter.KeyState.PRESSED);
             send(Clutter.KEY_v, Clutter.KeyState.RELEASED);
         } finally {
+            if (shift) send(Clutter.KEY_Shift_L, Clutter.KeyState.RELEASED);
             send(Clutter.KEY_Control_L, Clutter.KeyState.RELEASED);
         }
     }

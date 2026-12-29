@@ -1,20 +1,28 @@
 # Shell Refinements
 
-An independent extension for GNOME Shell 51. Choose individual features in Extensions → Shell Refinements → Settings.
+A collection of everyday features for **GNOME Shell 51**.
 
-- Switch panel menus with a click, set banner duration and customize Quick Settings.
-- Manage layouts for a laptop and one external monitor, keep the screen awake and tune touchpad scrolling per app. Touchpad controls require the separate Wayland Scroll Factor (wsf) utility.
-- Choose whether to reopen apps at sign-in. Restore saves app identifiers and workspace positions and asks before launching. Each app controls its own document recovery.
-- Manage Flatpak background permissions with exceptions. These controls change portal permissions. They cannot guarantee that every background process exits.
-- Search copied text and images, pin items and insert emoji, kaomoji and symbols. Scroll down through emoji categories or switch to Recents for the last 32 distinct emoji.
+## Why I built it
 
-## Known issue
+I love GNOME. I like how the desktop looks, how it works, and how little gets in the way. I built Shell Refinements for one reason. I wanted a few everyday features I missed while keeping the GNOME experience I already enjoyed.
 
-Apps reopen after sign-in, but windows may all appear on a single workspace. Workspace placement is experimental.
+I used to have about five extensions installed for those small conveniences. After a new GNOME release, some were ready right away while others needed more time. That could leave parts of my daily routine on hold.
+
+Shell Refinements brings those features together so I can maintain and test them as a group. My guiding principle is to keep GNOME familiar. Each feature should solve a practical problem, fit naturally into the existing interface and leave the usual GNOME workflow intact.
+
+## What it does
+
+- **Desktop** — Keep newly installed apps in alphabetical order, switch panel menus with a click and open the overview from the bottom edge. Turn sorting off to return to your saved layout.
+- **Notifications and audio** — Set banner timing and position, quiet routine app-ready alerts and hide unused audio devices.
+- **Keep Awake** — Pause automatic sleep for long jobs while allowing the screen to lock. Keeping the screen unlocked is a separate option.
+- **Displays** — Switch between laptop, external monitor, mirrored and extended layouts for a two-screen setup.
+- **Clipboard** — Search text and image history, pin frequently used items and insert emoji, kaomoji or symbols. The Unicode 18.0 emoji picker works offline.
+- **Touchpad** — Set scroll speed per app with the separately installed [Wayland Scroll Factor](https://github.com/daniel-g-carrasco/wayland-scroll-factor).
+- **Flatpak** — Manage background permissions and allow exceptions. Portal permissions cannot guarantee that every background process exits.
 
 ## Install from source
 
-Use GNOME Shell 51 with Node.js, GLib development tools, zip and the GNOME Extensions CLI. From this repository run
+Use GNOME Shell 51 with Node.js, GLib schema tools, zip and the GNOME Extensions CLI. From the repository directory run
 
 ```sh
 sh build.sh
@@ -28,16 +36,20 @@ gnome-extensions enable shell-refinements@shell-refinements
 gnome-extensions prefs shell-refinements@shell-refinements
 ```
 
-Turn off background blocking and wait for permission restoration before uninstalling. Disable overlapping extensions before enabling this one. To uninstall, run `gnome-extensions uninstall shell-refinements@shell-refinements`.
+Choose features in Extensions → Shell Refinements → Settings. Disable overlapping extensions to avoid conflicts. Before uninstalling, turn off Flatpak background blocking and wait for permission restoration.
 
 ## Clipboard privacy
 
-History is off by default. Enable it in preferences and click the panel icon. No shortcut is assigned by default. History can contain sensitive text and images, including passwords when apps fail to flag them. Files are stored locally without application-level encryption under `$XDG_CACHE_HOME/shell-refinements@shell-refinements` (normally under `~/.cache`). New captures skip text over 131,072 UTF-16 code units and images over 16 MiB. Remove pinned entries and clear unpinned history before uninstalling. Disabling the extension does not erase saved data. Character recents are stored separately in GSettings.
+History is off by default and has no default shortcut. When enabled, the extension listens for changes to the regular clipboard. It ignores primary selections and skips copies marked with the KDE password-manager hint. Apps can copy sensitive information without that hint. Selecting an entry or character puts it on the clipboard and sends a paste shortcut to the focused app. Monitoring stops while the screen is locked.
 
-## Contributors and license
+History is stored locally without encryption in `$XDG_DATA_HOME/shell-refinements@shell-refinements` (usually under `~/.local/share`). The extension does not upload clipboard data. Older installations may also have a copy under `~/.cache`. Disabling history leaves saved items intact. Character recents are stored in GSettings.
 
-[siriusalt](https://github.com/siriusalt) led product design, specified the desktop behavior, tested changes and guided revisions. OpenAI Codex assisted with implementation, debugging, automated tests and packaging. See [credits](CREDITS.md) for development and upstream contributions. The combined work uses [GPL-3.0-only](LICENSE).
+New captures skip text over 131,072 UTF-16 code units and images over 16 MiB. Pins are exempt from the history limit. On compatible filesystems, matching GNOME screenshots can share disk blocks with private clipboard images through copy-on-write. Editing or deleting one leaves the other intact.
 
-## Verification
+## Testing
 
-Run `gjs -m tests/check.js` for offline checks of display plans, settings validation and Flatpak permission restoration. The tests use simulated data and do not apply display settings or change permissions. Run `sh build.sh` to check JavaScript syntax, validate the schema and build the extension. The archive excludes tests and build tools.
+Run `sh build.sh` to check JavaScript syntax, validate the schema and build the ZIP. Run `gjs -m tests/check.js` for offline display, settings and Flatpak checks. After building, run `sh tests/run.sh` on GNOME Shell 51 with Python, PyGObject and dbus-broker to test the packaged extension in isolated headless sessions with synthetic clipboard data.
+
+## Project and license
+
+Maintained by [siriusalt](https://github.com/siriusalt). See [credits](CREDITS.md) for upstream authors and data sources. The combined extension is distributed under [GPL-3.0-only](LICENSE).

@@ -1,3 +1,4 @@
+/* Modified for Shell Refinements in December 2026. Scoped selectors, new previews and picker layout. */
 /* Adapted Just Perfection style rules, Javad Rahmatzadeh, GPL-3.0-only */
 .shell-refinements-no-panel-notification-icon .clock-display StIcon
 {
@@ -46,8 +47,10 @@
 }
 
 .shell-refinements-clip-thumbnail {
-    border-radius: 4px;
-    border: 1px solid rgba(128, 128, 128, 0.3);
+    width: 144px;
+    height: 81px;
+    background-color: rgba(128, 128, 128, 0.12);
+    border-radius: 8px;
 }
 
 .shell-refinements-clip-icon-button {
@@ -131,7 +134,10 @@
 .shell-refinements-clip-tab:checked { background-color: -st-accent-color; color: -st-accent-fg-color; }
 .shell-refinements-clip-item { margin: 2px 8px; border-radius: 12px; spacing: 10px; padding: 8px 12px; }
 .shell-refinements-clip-search { border-radius: 14px; padding: 9px 12px; }
-.shell-refinements-clip-thumbnail { border-radius: 9px; }
+.shell-refinements-clip-images { max-height: 333px; }
+.shell-refinements-clip-image-row { padding: 12px; margin: 3px 8px; spacing: 14px; }
+.shell-refinements-clip-image-info { spacing: 5px; }
+.shell-refinements-clip-resolution { font-size: 0.86em; opacity: 0.68; }
 
 .shell-refinements-scope { margin: 0 16px 8px; padding: 3px; spacing: 4px; background-color: rgba(128,128,128,0.14); border-radius: 13px; }
 .shell-refinements-scope .shell-refinements-clip-tab { padding: 5px 12px; border-radius: 10px; }
@@ -149,3 +155,22 @@
 .shell-refinements-clip-scrollview StScrollBar .handle:hover {
     background-color: rgba(128, 128, 128, 0.9);
 }
+
+/* Banners use the work area. OSDs use the full screen, including the panel. */
+#notification-container.shell-refinements-banner { margin: 12px 24px; }
+.osd-window.shell-refinements-osd { margin-left: 24px; margin-right: 24px; }
+.osd-window.shell-refinements-osd-top { margin-top: 52px; margin-bottom: 0; }
+
+.shell-refinements-emoji-bar { margin: 0 10px 4px; spacing: 3px; }
+.shell-refinements-emoji-choice {
+    font-size: 1.05em;
+    padding: 5px 4px;
+    min-width: 22px;
+    border-radius: 9px;
+}
+.shell-refinements-emoji-title { font-weight: bold; padding-left: 6px; }
+.shell-refinements-emoji-choice:hover,
+.shell-refinements-emoji-choice:focus,
+.shell-refinements-clip-emoji-button:focus,
+.shell-refinements-clip-tab:focus { background-color: rgba(128,128,128,0.25); }
+.shell-refinements-emoji-choice:checked { background-color: -st-accent-color; color: -st-accent-fg-color; }

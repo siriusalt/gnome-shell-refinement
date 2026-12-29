@@ -1,22 +1,10 @@
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
+import { runHelper } from './subprocess.js';
 
-export async function flatpaks() {
-    const process = Gio.Subprocess.new(
-        ['flatpak', 'list', '--app', '--columns=application,name'],
-        Gio.SubprocessFlags.STDOUT_PIPE | Gio.SubprocessFlags.STDERR_SILENCE,
-    );
-    const output = await new Promise((resolve, reject) =>
-        process.communicate_utf8_async(null, null, (p, r) => {
-            try {
-                const [, out] = p.communicate_utf8_finish(r);
-                if (!p.get_successful()) throw Error('Flatpak list failed');
-                resolve(out);
-            } catch (e) {
-                reject(e);
-            }
-        }),
-    );
+export async function flatpaks(cancellable) {
+    const output = await runHelper(
+        ['flatpak', 'list', '--app', '--columns=application,name'], cancellable, true);
     const apps = new Map();
     for (const line of output.split('\n')) {
         const [id, name] = line.split('\t');
@@ -101,6 +89,7 @@ export async function reconcile(s, apps, call = request, valid = () => true) {
     }
 }
 export function backgrounds(s, clean) {
+    const cancellable = new Gio.Cancellable();
     let alive = true,
         serial = 0,
         running = false,
@@ -116,7 +105,7 @@ export function backgrounds(s, clean) {
                 return;
             }
             s.set_string('permission-status', 'Updating permissions…');
-            const apps = block ? await flatpaks() : new Map();
+            const apps = block ? await flatpaks(cancellable) : new Map();
             if (alive && serial === token)
                 await reconcile(s, apps, request, () => alive && serial === token);
             if (alive && serial === token)
@@ -127,11 +116,11 @@ export function backgrounds(s, clean) {
                         : 'Previous permissions restored.',
                 );
         } catch (e) {
-            if (alive)
-                s.set_string(
-                    'permission-status',
-                    'Could not update all permissions. Check Flatpak and try again.',
-                );
+            if (!alive) return;
+            s.set_string(
+                'permission-status',
+                'Could not update all permissions. Check Flatpak and try again.',
+            );
             console.warn(e.message);
         } finally {
             running = false;
@@ -159,6 +148,7 @@ export function backgrounds(s, clean) {
     }
     clean.push(() => {
         alive = false;
+        cancellable.cancel();
         if (timer) GLib.Source.remove(timer);
     });
     if (s.get_boolean('block-background') || s.get_string('previous-permissions') !== '{}') schedule();

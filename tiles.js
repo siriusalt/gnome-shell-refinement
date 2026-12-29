@@ -127,15 +127,20 @@ export function displays(s, clean, owner) {
     update();
 }
 
-export function awake(s, clean, owner) {
-    const [button, indicator] = tile('Keep Awake', 'weather-clear-symbolic', clean);
+// GNOME session inhibitor flags.
+const SLEEP = 4;
+const IDLE = 8;
+export function awake(s, clean) {
+    const [button, indicator] = tile('Keep Awake', 'view-reveal-symbolic', clean);
     const icon = indicator._addIndicator();
-    icon.icon_name = 'weather-clear-symbolic';
+    icon.icon_name = 'view-reveal-symbolic';
     let custom = null;
     let manual = false,
         timer = 0,
         alive = true,
         cookie = 0,
+        held = 0,
+        target = 0,
         pending = false,
         wanted = false,
         until = 0;
@@ -143,21 +148,59 @@ export function awake(s, clean, owner) {
     const sm = 'org.gnome.SessionManager';
     const players = new Map();
     const queries = new Map();
-    function release() {
-        if (!cookie) return;
+    function release(id) {
+        if (!id) return;
         bus.call(
             sm,
             '/org/gnome/SessionManager',
             sm,
             'Uninhibit',
-            new GLib.Variant('(u)', [cookie]),
+            new GLib.Variant('(u)', [id]),
             null,
             0,
             5000,
             null,
             null,
         );
-        cookie = 0;
+    }
+    // Take the new inhibitor before dropping the old one, so there is never a gap.
+    function inhibit() {
+        if (pending || target === held) return;
+        if (!target) {
+            release(cookie);
+            cookie = held = 0;
+            return;
+        }
+        pending = true;
+        const flags = target;
+        bus.call(
+            sm,
+            '/org/gnome/SessionManager',
+            sm,
+            'Inhibit',
+            new GLib.Variant('(susu)', ['Shell Refinements', 0, 'Keep Awake', flags]),
+            null,
+            0,
+            5000,
+            null,
+            (b, r) => {
+                pending = false;
+                try {
+                    const [next] = b.call_finish(r).deepUnpack();
+                    release(cookie);
+                    cookie = next;
+                    held = flags;
+                    inhibit();
+                } catch (e) {
+                    if (alive) {
+                        icon.visible = false;
+                        button.checked = false;
+                        button.subtitle = 'Unavailable';
+                        console.warn(e.message);
+                    }
+                }
+            },
+        );
     }
     function refresh() {
         if (!alive) return;
@@ -177,35 +220,11 @@ export function awake(s, clean, owner) {
                 ? 'Full screen'
                 : 'Off';
         icon.visible = wanted && s.get_boolean('awake-indicator');
-        if (!wanted) release();
-        else if (!cookie && !pending) {
-            pending = true;
-            bus.call(
-                sm,
-                '/org/gnome/SessionManager',
-                sm,
-                'Inhibit',
-                new GLib.Variant('(susu)', ['Shell Refinements', 0, 'Keep Awake', 12]),
-                null,
-                0,
-                5000,
-                null,
-                (b, r) => {
-                    pending = false;
-                    try {
-                        [cookie] = b.call_finish(r).deepUnpack();
-                        if (!alive || !wanted) release();
-                    } catch (e) {
-                        if (alive) {
-                            icon.visible = false;
-                            button.checked = false;
-                            button.subtitle = 'Unavailable';
-                            console.warn(e.message);
-                        }
-                    }
-                },
-            );
-        }
+        // Watching something keeps the screen on. A manual timer only stops sleep
+        // unless the user also asked for the screen to stay unlocked.
+        const screen = playing || full || s.get_boolean('awake-screen');
+        target = wanted ? (screen ? SLEEP | IDLE : SLEEP) : 0;
+        inhibit();
     }
     function set(minutes) {
         if (timer) GLib.Source.remove(timer);
@@ -281,6 +300,7 @@ export function awake(s, clean, owner) {
     }
     option('awake-fullscreen', 'Full-screen apps');
     option('awake-media', 'Media playback');
+    option('awake-screen', 'Keep screen unlocked');
     option('awake-indicator', 'Show status icon');
     const fullId = global.display.connect('in-fullscreen-changed', refresh);
     let subs = [],
@@ -352,6 +372,17 @@ export function awake(s, clean, owner) {
             } catch {}
         });
     }
+    // Keep Awake keeps running on the lock screen, but cannot be changed there.
+    function lock() {
+        button.visible = !Main.sessionMode.isLocked;
+        if (Main.sessionMode.isLocked) {
+            // Drop the duration entry and its key handlers without a close animation.
+            custom?.destroy();
+            custom = null;
+        }
+    }
+    const lockId = Main.sessionMode.connect('updated', lock);
+    lock();
     const id = s.connect('changed::awake-media', monitor);
     clean.push(() => {
         alive = false;
@@ -360,8 +391,10 @@ export function awake(s, clean, owner) {
         monitor();
         s.disconnect(id);
         global.display.disconnect(fullId);
+        Main.sessionMode.disconnect(lockId);
         if (timer) GLib.Source.remove(timer);
-        release();
+        target = 0;
+        inhibit();
     });
     monitor();
 }

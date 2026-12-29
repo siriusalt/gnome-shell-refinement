@@ -1,4 +1,4 @@
-// ShellRefinements adaptation: clear completed Quick Settings signal IDs on disconnect.
+// Modified for Shell Refinements in December 2026. Retain selected controls and restore prior UI state.
 /**
  * API Library
  *
@@ -19,11 +19,6 @@ const XY_POSITION = {
     CENTER_END: 8,
 };
 
-const SHELL_STATUS = {
-    NONE: 0,
-    OVERVIEW: 1,
-};
-
 const DASH_ICON_SIZES = [16, 22, 24, 32, 40, 48, 56, 64];
 
 /**
@@ -35,9 +30,6 @@ export class API {
 
     constructor(dependencies) {
         this._main = dependencies['Main'] || null;
-        this._overviewControls = dependencies['OverviewControls'] || null;
-
-        this._st = dependencies['St'] || null;
         this._clutter = dependencies['Clutter'] || null;
     }
 
@@ -116,77 +108,6 @@ export class API {
         this.UIStyleClassAdd(this.#getAPIClassname('no-panel-notification-icon'));
     }
 
-    animationSpeedSetDefault() {
-        if (this.#originals['StSlowDownFactor'] === undefined) {
-            return;
-        }
-
-        this._st.Settings.get().slow_down_factor = this.#originals['StSlowDownFactor'];
-        delete this.#originals.StSlowDownFactor;
-    }
-
-    animationSpeedSet(factor) {
-        if (this.#originals['StSlowDownFactor'] === undefined) {
-            this.#originals['StSlowDownFactor'] = this._st.Settings.get().slow_down_factor;
-        }
-
-        this._st.Settings.get().slow_down_factor = factor;
-    }
-
-    startupStatusSet(status) {
-        let sessionMode = this._main.sessionMode;
-        let layoutManager = this._main.layoutManager;
-
-        if (!layoutManager._startingUp) {
-            return;
-        }
-
-        if (this.#originals['sessionModeHasOverview'] === undefined) {
-            this.#originals['sessionModeHasOverview'] = sessionMode.hasOverview;
-            this.#originals.startInOverview = layoutManager.startInOverview;
-            this.#originals.state = this._main.overview._overview.controls._stateAdjustment.value;
-        }
-
-        let ControlsState = this._overviewControls.ControlsState;
-        let Controls = this._main.overview._overview.controls;
-
-        switch (status) {
-            case SHELL_STATUS.NONE:
-                sessionMode.hasOverview = false;
-                layoutManager.startInOverview = false;
-                Controls._stateAdjustment.value = ControlsState.HIDDEN;
-                break;
-
-            case SHELL_STATUS.OVERVIEW:
-            default:
-                sessionMode.hasOverview = true;
-                layoutManager.startInOverview = true;
-                break;
-        }
-
-        if (!this._startupCompleteSignal) {
-            this._startupCompleteSignal = layoutManager.connect('startup-complete', () => {
-                this.startupStatusSetDefault();
-            });
-        }
-    }
-
-    startupStatusSetDefault() {
-        if (this.#originals['sessionModeHasOverview'] === undefined) {
-            return;
-        }
-
-        this._main.sessionMode.hasOverview = this.#originals.sessionModeHasOverview;
-        this._main.layoutManager.startInOverview = this.#originals.startInOverview;
-        if (this._main.layoutManager._startingUp)
-            this._main.overview._overview.controls._stateAdjustment.value = this.#originals.state;
-        delete this.#originals.sessionModeHasOverview;
-        if (this._startupCompleteSignal) {
-            this._main.layoutManager.disconnect(this._startupCompleteSignal);
-            this._startupCompleteSignal = 0;
-        }
-    }
-
     dashIconSizeSetDefault() {
         let classnameStarter = this.#getAPIClassname('dash-icon-size');
 
@@ -219,41 +140,13 @@ export class API {
             this.#originals['bannerAlignmentY'] = bannerBin.get_y_align();
         }
 
-        bannerBin.set_y_align(this._clutter.ActorAlign.START);
-
-        if (pos === XY_POSITION.TOP_START) {
-            messageTray.bannerAlignment = this._clutter.ActorAlign.START;
-            return;
-        }
-
-        if (pos === XY_POSITION.TOP_END) {
-            messageTray.bannerAlignment = this._clutter.ActorAlign.END;
-            return;
-        }
-
-        if (pos === XY_POSITION.TOP_CENTER) {
-            messageTray.bannerAlignment = this._clutter.ActorAlign.CENTER;
-            return;
-        }
-
-        // BOTTOM
-
-        bannerBin.set_y_align(this._clutter.ActorAlign.END);
-
-        if (pos === XY_POSITION.BOTTOM_START) {
-            messageTray.bannerAlignment = this._clutter.ActorAlign.START;
-            return;
-        }
-
-        if (pos === XY_POSITION.BOTTOM_END) {
-            messageTray.bannerAlignment = this._clutter.ActorAlign.END;
-            return;
-        }
-
-        if (pos === XY_POSITION.BOTTOM_CENTER) {
-            messageTray.bannerAlignment = this._clutter.ActorAlign.CENTER;
-            return;
-        }
+        const [x, y] = this.#xyAlignGet(pos);
+        messageTray.bannerAlignment = x;
+        bannerBin.set_y_align(y);
+        if (x === this._clutter.ActorAlign.CENTER)
+            bannerBin.remove_style_class_name('shell-refinements-banner');
+        else
+            bannerBin.add_style_class_name('shell-refinements-banner');
     }
 
     notificationBannerPositionSetDefault() {
@@ -267,6 +160,7 @@ export class API {
         let messageTray = this._main.messageTray;
         let bannerBin = messageTray._bannerBin;
 
+        bannerBin.remove_style_class_name('shell-refinements-banner');
         messageTray.bannerAlignment = this.#originals['bannerAlignmentX'];
         bannerBin.set_y_align(this.#originals['bannerAlignmentY']);
     }
@@ -280,7 +174,10 @@ export class API {
         }
         for (const actor of this._main.osdWindowManager._osdWindows) {
             const original = this.#alignments.get(actor);
-            if (original) [actor.x_align, actor.y_align] = original;
+            if (!original) continue;
+            [actor.x_align, actor.y_align] = original;
+            actor._hbox.remove_style_class_name('shell-refinements-osd');
+            actor._hbox.remove_style_class_name('shell-refinements-osd-top');
         }
         this.#alignments = new WeakMap();
     }
@@ -292,6 +189,10 @@ export class API {
                 if (!this.#alignments.has(actor))
                     this.#alignments.set(actor, [actor.x_align, actor.y_align]);
                 [actor.x_align, actor.y_align] = align;
+                if (align[0] !== this._clutter.ActorAlign.CENTER)
+                    actor._hbox.add_style_class_name('shell-refinements-osd');
+                if (align[1] === this._clutter.ActorAlign.START)
+                    actor._hbox.add_style_class_name('shell-refinements-osd-top');
             }
         };
         this._osdSignal = this._main.layoutManager.connect_after('monitors-changed', update);

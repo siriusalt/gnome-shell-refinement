@@ -1,4 +1,3 @@
-import { sessions } from './session.js';
 import { backgrounds } from './background.js';
 import { appearance } from './appearance.js';
 import Clipboard from './clipboard.js';
@@ -11,6 +10,7 @@ import Meta from 'gi://Meta';
 import Shell from 'gi://Shell';
 import { Extension } from 'resource:///org/gnome/shell/extensions/extension.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
+import { TransientSignalHolder } from 'resource:///org/gnome/shell/misc/signalTracker.js';
 import * as Layout from 'resource:///org/gnome/shell/ui/layout.js';
 import { Urgency } from 'resource:///org/gnome/shell/ui/messageTray.js';
 
@@ -54,6 +54,56 @@ function listen(obj, signal, fn, cleanup) {
     cleanup.push(() => obj.disconnect(id));
 }
 
+// GNOME 51 already refreshes the app display when software, folders or favorites
+// change. Supply positions during that pass, without rewriting app-picker-layout.
+function appOrder(s, clean) {
+    const view = Main.overview._overview?.controls?.appDisplay;
+    if (!view?._grid || !view._redisplayWorkId) return;
+    const refresh = () => Main.queueDeferredWork(view._redisplayWorkId);
+    const hooks = [];
+    function restore() {
+        if (!hooks.length) return;
+        for (const undo of hooks.splice(0).reverse()) undo();
+        refresh();
+    }
+    function sync() {
+        if (!s.get_boolean('alphabetical-apps')) {
+            restore();
+            return;
+        }
+        if (hooks.length) return;
+        const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
+        const positions = new Map();
+        wrap(view, '_loadApps', old => function (...args) {
+            const items = old.apply(this, args);
+            positions.clear();
+            // Let Shell manage temporary drag icons and folder drops.
+            if (this._placeholder || this._dragMonitor) return items;
+            const size = this._grid.itemsPerPage;
+            items.sort((a, b) => collator.compare(a.name, b.name) || a.id.localeCompare(b.id));
+            items.forEach((item, i) => positions.set(item, [Math.floor(i / size), i % size]));
+            return items;
+        }, hooks);
+        wrap(view, '_getItemPosition', old => function (item) {
+            return positions.get(item) ?? old.call(this, item);
+        }, hooks);
+        wrap(view, '_moveItem', old => function (item, page, index) {
+            if (!this._dragMonitor && positions.has(item)) {
+                const [currentPage, currentIndex] = this._grid.getItemPosition(item);
+                if (currentPage === page && currentIndex === index) return;
+            }
+            old.call(this, item, page, index);
+        }, hooks);
+        // Folder membership and favorites have their own storage. Leave the
+        // manual page layout alone and re-sort after a drop or folder rename.
+        wrap(view, '_savePages', () => refresh, hooks);
+        refresh();
+    }
+    clean.push(restore);
+    listen(s, 'changed::alphabetical-apps', sync, clean);
+    sync();
+}
+
 function menus(s, clean) {
     const m = Main.panel.menuManager;
     wrap(
@@ -69,19 +119,29 @@ function menus(s, clean) {
     // after the previous grab has been released.
     let pending = 0;
     let previous = m.activeMenu;
-    const remember = (_menu, open) => {
-        if (open) previous = _menu;
+    const remember = (menu, open) => {
+        if (open) previous = menu;
     };
-    for (const menu of m._menus) {
-        // Menus may be destroyed independently of this extension.
-        const id = menu.connect('open-state-changed', remember);
-        clean.push(() => {
-            if (m._menus.includes(menu)) menu.disconnect(id);
-        });
-    }
-    const id = m._clickGesture.connect_after('recognize', gesture => {
+    // Track menus added later too, such as the clipboard indicator.
+    const token = new TransientSignalHolder(Main.panel);
+    const track = menu => menu.connectObject('open-state-changed', remember, token);
+    m._menus.forEach(track);
+    clean.push(() => token.destroy());
+    wrap(
+        m,
+        'addMenu',
+        old =>
+            function (menu, position) {
+                const known = this._menus.includes(menu);
+                old.call(this, menu, position);
+                if (!known) track(menu);
+            },
+        clean,
+    );
+    const id = m._clickGesture.connect_after('recognize', () => {
         if (!s.get_boolean('click-only') || pending) return;
-        const event = gesture.get_point_event(0);
+        // Closing the menu has already cleared the gesture's own points.
+        const event = Clutter.get_current_event();
         if (!event || event.type() !== Clutter.EventType.BUTTON_PRESS || event.get_button() !== 1)
             return;
         const target = m._findMenuForSource(global.stage.get_event_actor(event));
@@ -272,30 +332,44 @@ function audio(s, clean) {
 
 export default class ShellRefinements extends Extension {
     enable() {
-        this._clean = [];
         const settings = this.getSettings();
-        for (const feature of [
-            menus,
-            banners,
-            edges,
-            audio,
-            appearance,
-            awake,
-            displays,
-            clips,
-            scrolling,
-            sessions,
-            backgrounds,
-        ]) {
+        this._clean = this._start(settings, [awake]);
+        this._unlocked = null;
+        const sync = () => {
+            if (Main.sessionMode.isLocked) {
+                this._restore(this._unlocked ?? []);
+                this._unlocked = null;
+            } else {
+                this._unlocked ??= this._start(settings, [
+                    appOrder,
+                    menus,
+                    banners,
+                    edges,
+                    audio,
+                    appearance,
+                    displays,
+                    clips,
+                    scrolling,
+                    backgrounds,
+                ]);
+            }
+        };
+        listen(Main.sessionMode, 'updated', sync, this._clean);
+        sync();
+    }
+    _start(settings, features) {
+        const clean = [];
+        for (const feature of features) {
             const hooks = [];
             try {
                 feature(settings, hooks, this);
-                this._clean.push(() => this._restore(hooks));
+                clean.push(() => this._restore(hooks));
             } catch (err) {
                 console.error('Shell Refinements: ' + feature.name, err);
                 this._restore(hooks);
             }
         }
+        return clean;
     }
     _restore(hooks) {
         for (const undo of hooks.reverse()) {
@@ -307,6 +381,12 @@ export default class ShellRefinements extends Extension {
         }
     }
     disable() {
+        // unlock-dialog keeps the Keep Awake sleep inhibitor and timer alive
+        // through a screen lock. The session-mode handler removes clipboard
+        // monitoring, shortcuts and other desktop features on lock. A full
+        // disable always releases both sets of resources, even while locked.
+        this._restore(this._unlocked ?? []);
+        this._unlocked = null;
         this._restore(this._clean);
         this._clean = [];
     }
