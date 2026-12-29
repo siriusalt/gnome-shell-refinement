@@ -1,7 +1,7 @@
-Set your clipboard shortcut directly in **Settings → Utilities → Clipboard** on GNOME Shell 51.
+Switch apps with a three-finger swipe on GNOME Shell 51.
 
-Enable Clipboard history, click Clipboard shortcut and choose **Super + .** or record your own combination. The status shows whether GNOME registered it. Choose Clear shortcut to remove it.
+Turn on **Settings → Touchpad → App switching → Switch apps with three fingers**. Slide three fingers left or right to move through GNOME's app switcher, then lift to switch. A quick flick to the right returns to the previous app. Four fingers still switch workspaces, and swiping up or down still opens the overview.
 
-GNOME requires manual activation for clipboard shortcuts. Existing shortcut choices carry over. After upgrading from 6.1.0, sign out and back in to load shortcut status reporting.
+The option is off by default. **Swipe distance per app** adjusts how far to slide. After upgrading, sign out and back in to load the new gesture. Settings and pinned clipboard items carry over.
 
 [Quick Install and upgrade instructions](https://github.com/siriusalt/gnome-shell-refinement#quick-install) · [Feedback](https://github.com/siriusalt/gnome-shell-refinement/issues/new)
