@@ -92,6 +92,11 @@ try:
     for key, value in (('enabled-extensions', str(enabled)),
                        ('welcome-dialog-last-shown-version', "'99'")):
         subprocess.run(['gsettings', 'set', 'org.gnome.shell', key, value], env=env)
+    if part.startswith('gesture'):
+        env['SR_SWIPES'] = work + '/swipes'
+        os.mkfifo(env['SR_SWIPES'], 0o600)
+        subprocess.run(['cc', '-shared', '-fPIC', '-o', work + '/swipe.so', here + '/swipe-input.c'], check=True)
+        env['LD_PRELOAD'] = work + '/swipe.so'
     shell = subprocess.Popen(['gnome-shell', '--headless', '--wayland', '--no-x11',
                               '--virtual-monitor', '1600x900'], env=env,
                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
